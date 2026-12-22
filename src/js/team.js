@@ -33,7 +33,7 @@ const energy = (e) => .86 + .14 * Math.min(1, e / 90);
 export function strength(list, adj = 0) {
   let a = 0, m = 0, d = 0, wa = 0, wm = 0, wd = 0, g = 30; const z = [0, 0, 0, 0, 0, 0, 0, 0]; // wide attack, central attack, wide defence, central defence (sum, count)
   for (const { p, slot, e } of list) {
-    const f = fit(p, slot) * energy(e ?? 100), w = W[slot], fm = (p.form || 0);
+    const f = fit(p, slot) * energy(e ?? 100), w = W[slot], fm = (p.form || 0) + ((p.mor ?? 65) - 65) * .025;
     if (slot === 'GK') { g = (p.gk + fm) * f; continue; }
     const q = p.ovr * f, t = ZONE[slot]; for (const k of t) { z[k * 2] += q; z[k * 2 + 1]++; }
     a += w[0] * (p.att + fm) * f; wa += w[0]; m += w[1] * (p.mid + fm) * f; wm += w[1]; d += w[2] * (p.def + fm) * f; wd += w[2];

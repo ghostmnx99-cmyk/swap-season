@@ -22,7 +22,7 @@ export function badge(b, cls = 'bdg', label = '') {
 }
 export function clubBadge(c, cls) {
   if (c.badge) return badge({ ...c.badge, c1: c.c1, c2: c.c2 }, cls);
-  const h = hash('badge', c.id); return badge({ shape: ['shield', 'round', 'hex', 'shield', 'round'][h % 5], pattern: ['halves', 'stripes', 'hoops', 'sash', 'quarters', 'chevron', 'band'][(h >> 4) % 7], c1: c.c1, c2: c.c2 }, cls);
+  const h = hash('badge', c.orig || c.id); return badge({ shape: ['shield', 'round', 'hex', 'shield', 'round'][h % 5], pattern: ['halves', 'stripes', 'hoops', 'sash', 'quarters', 'chevron', 'band'][(h >> 4) % 7], c1: c.c1, c2: c.c2 }, cls);
 }
 const lum = (h) => { const v = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((x) => (x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4)); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; };
 export const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };

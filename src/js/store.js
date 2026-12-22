@@ -5,10 +5,14 @@
 //  3. Saves carry their own copy of players and clubs, so new league data never alters a running season.
 import { hash } from './rng.js';
 import { hydrate, audit, YOU } from './season.js';
-export const SAVE_VERSION = 1;
+import { startCareer, potential } from './career.js';
+export const SAVE_VERSION = 2;
 const DB = 'swap-season', STORE = 'games', LS = 'swap-season:';
 /** MIGRATIONS[n] turns a version n game into version n+1. */
-export const MIGRATIONS = {};
+export const MIGRATIONS = {
+  // version 2 added careers: morale, potential, the board, inbox and achievements
+  1: (g) => { for (const p of Object.values(g.players)) { p.mor = 65; p.pot = potential(p); } g.maxSq = 25; g.take = false; hydrate(g); startCareer(g); return g; },
+};
 export class SaveError extends Error {}
 export function upgrade(raw, migrations = MIGRATIONS, target = SAVE_VERSION) {
   if (!raw || raw.app !== 'swap-season' || !raw.players || !raw.fx || !raw.clubs) throw new SaveError('This is not a Swap Season save.');
@@ -26,7 +30,7 @@ export async function put(k, v) { const s = JSON.stringify(v); try { await tx('r
 export async function get(k) { let s; try { s = await tx('readonly', (o) => o.get(k)); } catch { /* fall back */ } if (s == null) try { s = ls.get(k); } catch { /* none */ } return s == null ? null : JSON.parse(s); }
 export async function del(k) { try { await tx('readwrite', (o) => o.delete(k)); } catch { /* fall back */ } try { ls.del(k); } catch { /* none */ } }
 export async function keys() { let a = []; try { a = await tx('readonly', (o) => o.getAllKeys()); } catch { /* fall back */ } try { a = a.concat(ls.keys()); } catch { /* none */ } return [...new Set(a)]; }
-const meta = (G, pos) => ({ id: G.id, v: G.v, club: G.clubs[YOU].name, badge: { ...G.clubs[YOU].badge, c1: G.clubs[YOU].c1, c2: G.clubs[YOU].c2 }, gone: G.gone.name, round: G.round, over: G.over, pos, label: G.label || '', at: new Date().toISOString() });
+const meta = (G, pos) => ({ id: G.id, v: G.v, club: G.clubs[YOU].name, badge: { ...G.clubs[YOU].badge, c1: G.clubs[YOU].c1, c2: G.clubs[YOU].c2 }, gone: G.take ? '' : G.gone?.name || '', orig: G.clubs[YOU].orig, season: G.car.season, year: G.car.year, round: G.round, over: G.over, pos, label: G.label || '', at: new Date().toISOString() });
 export async function saveGame(G, pos) { await put('game:' + G.id, G); await put('meta:' + G.id, meta(G, pos)); await put('last', G.id); }
 export async function listGames() { const k = (await keys()).filter((x) => x.startsWith('meta:')); return (await Promise.all(k.map(get))).filter(Boolean).sort((a, b) => (a.at < b.at ? 1 : -1)); }
 export async function loadGame(id) {

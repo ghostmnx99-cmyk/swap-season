@@ -1,6 +1,6 @@
 # Swap Season 26/27
 
-Remove a Premier League club, send your own team in, and manage every match. Plain HTML, CSS and JavaScript. No server, accounts or API keys.
+Take over a Premier League club, or build your own and send it in. Manage every match live, then build a career over many seasons. Plain HTML, CSS and JavaScript. No server, accounts or API keys.
 
 - **Play online:** the website is the `docs/` folder, served by GitHub Pages.
 - **Play offline:** double-click `dist/index.html`, or install the website to your Home Screen.
@@ -18,8 +18,8 @@ Read the rules at the top of `src/js/store.js`. In short: never rename the stora
 
 ## Layout
 
-`src/js`: `rng` seeded random numbers · `team` formations and strength · `match` match engine · `season` season, table, transfers · `review` scouting and match reviews · `whatif` + `worker` 1,000-season runs · `store` saves · `setup`, `editor`, `matchview`, `seasonview`, `app` screens. `tools/`: data builder and icons. `tests/`: unit, season tuning, browser, offline/update and WebKit checks.
+`src/js`: `rng` seeded random numbers · `team` formations and strength · `match` match engine · `season` season, table, transfers · `review` scouting and match reviews · `whatif` + `worker` 1,000-season runs · `store` saves · `career` board, morale, training, inbox, achievements, new seasons · `viz` shot maps and charts · `pitch2d` live pitch · `sound` optional sounds · `setup`, `editor`, `matchview`, `seasonview`, `careerview`, `app` screens. `tools/`: data builder and icons. `tests/`: unit, season tuning, browser, offline/update and WebKit checks.
 
 ## Data
 
-`src/data/league.json` holds the date, sources and notes. Clubs, squads, fixtures and results come from public data checked on 22 December 2026. All ratings, exact positions and values are estimates made for this game. Unofficial fan project, not connected with the Premier League or any club. Fonts: Barlow, SIL Open Font License.
+`src/data/league.json` holds the date, sources and notes. Clubs, squads, fixtures and results come from public data checked on 22 December 2026. All ratings, potential, exact positions and values are estimates made for this game. Shot locations, later seasons and academy players are invented by the game. Unofficial fan project, not connected with the Premier League or any club. Fonts: Barlow, SIL Open Font License.

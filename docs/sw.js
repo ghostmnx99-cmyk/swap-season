@@ -1,5 +1,5 @@
 // Offline support. The version line is filled in by the build, so every release gets a fresh cache.
-const V = '2026.12.22-894975', C = 'swap-season-' + V;
+const V = '2026.12.22-265857', C = 'swap-season-' + V;
 const FILES = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(C).then((c) => Promise.all(FILES.map((f) => fetch(f, { cache: 'reload' }).then((r) => { if (!r.ok) throw new Error(f); return c.put(f, r); }))))));
 self.addEventListener('message', (e) => { if (e.data === 'skip') self.skipWaiting(); });
