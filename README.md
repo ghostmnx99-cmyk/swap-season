@@ -18,7 +18,7 @@ Read the rules at the top of `src/js/store.js`. In short: never rename the stora
 
 ## Layout
 
-`src/js`: `rng` seeded random numbers · `team` formations and strength · `match` match engine · `season` season, table, transfers · `review` scouting and match reviews · `whatif` + `worker` 1,000-season runs · `store` saves · `career` board, morale, training, inbox, achievements, new seasons · `viz` shot maps and charts · `pitch2d` live pitch · `sound` optional sounds · `setup`, `editor`, `matchview`, `seasonview`, `careerview`, `app` screens. `tools/`: data builder and icons. `tests/`: unit, season tuning, browser, offline/update and WebKit checks.
+`src/js`: `rng` seeded random numbers · `team` formations and strength · `match` match engine · `season` season, table, transfers · `review` scouting and match reviews · `whatif` + `worker` 1,000-season runs · `store` saves · `career` board, morale, training, inbox, achievements, new seasons · `viz` shot maps and charts · `highlight` close-up clips of chances and goals · `sound` optional sounds · `setup`, `editor`, `matchview`, `seasonview`, `careerview`, `app` screens. `tools/`: data builder and icons. `tests/`: unit, season tuning, browser, offline/update and WebKit checks.
 
 ## Data
 

@@ -4,8 +4,8 @@ import { YOU, squadOf, lineup, buildMatch, commit, playRound, table, unavailable
 import { scout } from './review.js';
 import { FORMATIONS, fit, MENT, PRESS, TEMPO, FOCUS, xiIssues, strength, xiList, teamRating } from './team.js';
 import { editor, tactics, fitBar, E } from './editor.js';
-import { shotsBox, flow, mn, yards, corner } from './viz.js';
-import { Pitch2D } from './pitch2d.js';
+import { shotsBox, flow, mn, yards, corner, momentum } from './viz.js';
+import { Stage, kits } from './highlight.js';
 import { play, soundOn, setSound } from './sound.js';
 export const myFx = (G, r = G.round) => G.fx.find((f) => f.r === r && (f.h === YOU || f.a === YOU));
 const side = (f) => (f.h === YOU ? 0 : 1);
@@ -34,7 +34,7 @@ export function preMatch() {
   <div class="bar"><button class="btn" ${act('tab', 'hub')}>Back</button><button class="btn p" ${act('kick')}>Kick off</button></div></div>`;
 }
 // --- live ---------------------------------------------------------------
-const SPEED = { slow: 1500, normal: 750, fast: 240 }, ANIM = { slow: 2900, normal: 2300, fast: 1700 };
+const SPEED = { slow: 1500, normal: 750, fast: 240 }, RATE = { slow: .8, normal: 1, fast: 1.4 };
 const HT = 'Half-time. Look at the numbers and make your changes.';
 let timer = null;
 export function startLive(resume) {
@@ -55,24 +55,29 @@ export function stopTimer() { clearTimeout(timer); timer = null; }
 const later = (ms, f = tick) => { stopTimer(); timer = setTimeout(f, ms); };
 function step() { const L = A.live, ev = L.M.step(), sc = L.others.map((x) => x.M.score.join()); L.others.forEach((x) => x.M.step()); L.others.forEach((x, i) => { if (x.M.score.join() !== sc[i]) { const g = x.M.ev.filter((e) => e.t === 'goal').at(-1); L.tick = `${mn(L.M.min)} ${cname(x.f.h)} ${x.M.score.join('–')} ${cname(x.f.a)}${g ? ` (${N(g.p)})` : ''}`; } }); A.G.live.min = L.M.min; if (L.M.min % 10 === 0) A.save(); return ev; }
 function tick() { const L = A.live; if (!L || L.paused || A.screen !== 'live') return; handle(step()); }
-/** Show a chance on the pitch before the score and commentary give it away. */
+/** Everything a clip needs, from the live match. */
+function sceneLive(L, e) { const G = A.G, h = G.clubs[L.f.h], a = G.clubs[L.f.a], k = kits(h, a), on2 = (i) => L.M.s[i].on.map((o) => ({ id: o.p.id, n: o.p.n, slot: o.slot })), og = !e.l, l = e.l || { m: e.m, s: e.s, p: e.p, a: null, x: 45 + e.p % 10, y: 5, ax: null, ay: null, g: .5, o: 'goal', b: 'r', gx: e.p % 2 ? .35 : -.35, gz: .2 }; return { l, og, att: on2(e.s), def: on2(1 - e.s), kit: e.s ? [k[1], k[0]] : k, name: (e.s ? a : h).name, min: mn(l.m), pn: N(l.p), an: N(l.a), seed: L.f.i }; }
+/** The same clip from a finished match. */
+export function sceneFx(f, l) { const G = A.G, h = G.clubs[f.h] || club(f.h), a = G.clubs[f.a] || club(f.a), k = kits(h, a), on2 = (i) => f.lu[i].filter(([, , min, , sub]) => (sub ? l.m > 90 - min : l.m <= min || min >= 90)).slice(0, 11).map(([id, slot]) => ({ id, n: N(id), slot })); return { l, att: on2(l.s), def: on2(1 - l.s), kit: l.s ? [k[1], k[0]] : k, name: (l.s ? a : h).name, min: mn(l.m), pn: N(l.p), an: N(l.a), seed: f.i }; }
+const goalsOnly = () => A.pref('clips') === 'goals';
+/** Show goals and good chances as a clip before the score and commentary give them away. */
 function handle(ev) {
-  const L = A.live, shots = ev.filter((e) => e.l), g = shots.find((e) => e.t === 'goal'), e = g || shots.sort((a, b) => b.x - a.x)[0];
-  if (e && (g || e.k === 'pen' || e.x >= { slow: 0, normal: .07, fast: .2 }[L.speed])) { L.frozen = ev; L.shown = L.M.sh.length - shots.length; L.p2?.shot(e.l, ANIM[L.speed]); render(); later(ANIM[L.speed] * (e.t === 'goal' ? .82 : .95), () => after(ev)); } else after(ev);
+  const L = A.live, goals = ev.filter((e) => e.t === 'goal'), shots = ev.filter((e) => e.l), top = shots.slice().sort((a, b) => b.x - a.x)[0], q = goals.length ? goals.slice() : top && !goalsOnly() && (top.k === 'pen' || top.l.o === 'post' || top.x >= { slow: .07, normal: .12, fast: .22 }[L.speed]) ? [top] : [];
+  if (!q.length || !L.st) return after(ev); L.shown = L.M.sh.length - shots.length; show(q, ev);
 }
-function after(ev) {
-  const L = A.live; if (!L) return; L.frozen = null; L.shown = null; const mine = ev.filter((e) => e.s === L.s), goal = ev.find((e) => e.t === 'goal'); let hold = 0;
-  if (goal) { hold = L.speed === 'fast' ? 1500 : 2300; const us = goal.s === L.s; L.p2?.say(us, goal); play(us ? 'goal' : 'against'); } else { if (ev.some((e) => e.l && (e.x > .2 || e.l.o === 'post'))) play('ooh'); }
-  setTimeout(() => L.p2?.end(), hold ? hold * .7 : 250);
+function show(q, ev) { const L = A.live, e = q.shift(); L.frozen = ev; L.queue = q; L.clip = sceneLive(L, e); L.clipT = `${mn(e.m)} ${N(e.p)}`; const c = L.st.play(L.clip, RATE[L.speed]); render(); later(c.hit, () => { reveal(e); if (q.length) later(c.end - c.hit, () => show(q, ev)); else after(ev, c.end - c.hit); }); }
+function reveal(e) { const L = A.live; if (e.t === 'goal') { const us = e.s === L.s; say2(us, e); play(us ? 'goal' : 'against'); } else play('ooh'); }
+function after(ev, hold = 0) {
+  const L = A.live; if (!L) return; L.frozen = null; L.shown = null; const mine = ev.filter((e) => e.s === L.s);
   if (ev.some((e) => e.t === 'ht')) { play('whistle'); L.paused = true; L.stop = HT; L.tab = 'plan'; }
   else if (mine.some((e) => e.t === 'red')) { L.paused = true; L.stop = 'You are down to ten men. Do you want to change anything?'; L.tab = 'plan'; }
   else if (mine.some((e) => e.t === 'inj')) { L.paused = true; L.stop = 'You have an injured player. Your bench has reacted; check you are happy with it.'; L.tab = 'plan'; }
   if (L.M.pend) { play('whistle'); render(); $('#lv-note')?.scrollIntoView({ block: 'nearest' }); return; }
-  if (L.paused) A.saveNow(); if (L.M.done) { render(); if (goal) later(hold, finish); else finish(); return; } render(); if (!L.paused) later(SPEED[L.speed] + hold);
+  if (L.paused) A.saveNow(); if (L.M.done) { render(); if (hold) later(hold, finish); else finish(); return; } render(); if (!L.paused) later(SPEED[L.speed] + hold);
 }
 function finish() { const L = A.live, G = A.G; stopTimer(); play('end'); L.others.forEach((x) => x.M.run()); commit(G, L.f, L.M); G.live = null; L.stage = 'end'; L.paused = true; A.screen = 'live'; A.saveNow(); render(); scrollTo(0, 0); }
 /** Settle a chance that is still being shown. Returns true if that ended the match. */
-function flush(pause) { const L = A.live; if (pause) L.paused = true; if (L.frozen) { stopTimer(); const e = L.frozen; after(e); } if (L.stage === 'end') return true; if (L.M.done) { finish(); return true; } return false; }
+function flush(pause) { const L = A.live; if (pause) L.paused = true; L.st?.stop(); if (L.frozen) { stopTimer(); const e = L.frozen, g = e.filter((x) => x.t === 'goal').at(-1); if (g) reveal(g); after(e); } if (L.stage === 'end') return true; if (L.M.done) { finish(); return true; } return false; }
 function runTo(min) { const L = A.live; stopTimer(); L.stage = 'play'; while (L.M.min < min && !L.M.done) { if (L.M.pend) record('pen', 'auto'); else step(); } if (L.M.pend) record('pen', 'auto'); if (L.M.done) finish(); else { L.paused = true; L.stop = L.M.min === 46 ? HT : ''; L.tab = 'plan'; A.saveNow(); render(); } }
 document.addEventListener('visibilitychange', () => { const L = A.live; if (document.hidden && L && A.screen === 'live' && L.stage === 'play' && !L.paused) { L.paused = true; if (!L.frozen) stopTimer(); render(); } });
 document.addEventListener('keydown', (e) => { const L = A.live; if (e.code !== 'Space' || !L || A.screen !== 'live' || L.stage === 'end' || L.M.pend || document.querySelector('dialog') || /^(BUTTON|INPUT|SELECT|SUMMARY)$/.test(document.activeElement?.tagName)) return; e.preventDefault(); $('[data-act=play]')?.click(); });
@@ -89,13 +94,16 @@ on({
   highlight: () => { const L = A.live; if (flush(true) || L.M.pend) return; L.stage = 'play'; L.stop = ''; if (L.tab === 'plan') L.tab = 'feed'; L.paused = false; stopTimer(); for (;;) { const ev = step(); if (L.M.done || L.M.pend || ev.some((e) => e.t === 'goal' || e.t === 'ht' || (e.l && e.x >= .1) || (e.s === L.s && ['red', 'inj'].includes(e.t)))) { handle(ev); return; } } },
   toHt: () => { if (!flush(true)) runTo(46); }, toFt: async () => { const L = A.live; if (flush(true)) return; stopTimer(); if (await ask('Skip to full time?', 'The rest of the match is played with your current tactics. You will not be able to make more changes.', 'Skip to full time')) runTo(200); else render(); },
   talk: (v) => { const L = A.live, r = record('talk', v); L.mood = mood(+r); A.saveNow(); render(); }, shout: (v) => { if (record('shout', v) === false) return; const L = A.live, x = L.M.ev.at(-1).v; L.shoutSay = x < 0 ? 'Some of them did not like that.' : 'The players respond.'; render(); },
-  spot: (v) => { const L = A.live, n = L.M.ev.length; const e = record('pen', v); if (!e) return; L.stop = ''; if (!e.l) return after(L.M.ev.slice(n)); L.frozen = L.M.ev.slice(n); L.shown = L.M.sh.length - 1; L.p2?.shot(e.l, 2600); const p = L.paused; L.paused = p; render(); later(2300, () => after(L.frozen)); },
+  spot: (v) => { const L = A.live, n = L.M.ev.length, e = record('pen', v); if (!e) return; L.stop = ''; L.shown = L.M.sh.length - 1; if (L.st) show([e], L.M.ev.slice(n)); else after(L.M.ev.slice(n)); },
+  skip: () => { const L = A.live; stopTimer(); const e = L.frozen; L.st.stop(); if (e) { const g = e.filter((x) => x.t === 'goal').at(-1); if (g) reveal(g); after(e); } else if (L.M.done) finish(); else { render(); if (!L.paused) later(150); } },
+  clips: () => { A.pref('clips', goalsOnly() ? 'all' : 'goals'); render(); },
+  rewatch: () => { const L = A.live; if (!L.clip || L.frozen || L.M.pend) return; stopTimer(); L.paused = true; L.st.play(L.clip, .8); render(); },
   'l-ment': (v) => { record('tac', 'ment', +v); render(); }, 'l-press': (v) => { record('tac', 'press', +v); render(); }, 'l-tempo': (v) => { record('tac', 'tempo', +v); render(); }, 'l-focus': (v) => { record('tac', 'focus', +v); render(); },
   lform: (v) => { record('form', v); render(); }, lauto: (v) => { record('auto', v === 'y'); A.G.live.auto = v === 'y'; render(); },
   subOut: (v) => { A.live.sub = A.live.sub === +v ? null : +v; render(); }, subIn: (v) => { const L = A.live, o = L.sub; if (!o) return; L.sub = null; if (record('sub', o, +v)) toast(`${esc(N(+v))} replaces ${esc(N(o))}.`); render(); },
   nextRound: () => { const G = A.G; A.live = null; playRound(G); A.saveNow(); A.screen = 'hub'; A.tab.main = G.over ? 'end' : 'hub'; render(); scrollTo(0, 0); A.afterRound?.(); },
 });
-Pitch2D.prototype.say = function (us, e) { const b = $('#lv-ban'); if (!b) return; b.className = 'ban ' + (us ? 'us' : 'them'); b.innerHTML = `<b>${e.k === 'og' ? 'Own goal' : 'Goal'}</b><span>${esc(N(e.p))} ${mn(e.m)}</span><span class="num">${e.sc.join('–')}</span>`; clearTimeout(this.bt); this.bt = setTimeout(() => { b.className = 'ban off'; }, 2100); };
+let bt; function say2(us, e) { const b = $('#lv-ban'); if (!b) return; b.className = 'ban ' + (us ? 'us' : 'them'); b.innerHTML = `<b>${e.k === 'og' ? 'Own goal' : 'Goal'}</b><span>${esc(N(e.p))} ${mn(e.m)}</span><span class="num">${e.sc.join('–')}</span>`; clearTimeout(bt); bt = setTimeout(() => { b.className = 'ban off'; }, 2100); }
 const pickT = (e, l) => l[(e.m * 7 + (e.p || 0)) % l.length];
 export function say(e, M) {
   const t = M.s[e.s], p = esc(N(e.p)), a = e.a ? esc(N(e.a)) : '', tn = esc(t?.name || ''), g = e.g ? esc(N(e.g)) : 'the goalkeeper';
@@ -136,23 +144,26 @@ function parts(L) {
   if (M.pend) { const us = M.pend.i === L.s; note = `<div class="card pen" role="alertdialog" aria-label="Penalty"><h2>Penalty ${us ? 'to you' : 'against you'}</h2><p>${us ? `${esc(N(M.pend.p))} puts the ball on the spot. Where should he aim?` : `${esc(N(M.pend.p))} steps up. Which way should your goalkeeper go?`}</p><div class="pgoal">${[['L', 'Left'], ['C', 'Middle'], ['R', 'Right']].map(([v, t]) => `<button ${act('spot', v)}>${t}</button>`).join('')}</div><button class="lnk" ${act('spot', 'auto')}>Let ${us ? 'him' : 'the goalkeeper'} decide</button></div>`; }
   else if (canTalk) note += `<div class="card"><h3>${pre ? 'Team talk before kick-off' : 'Half-time team talk'}</h3><div class="talk">${Object.entries(TALK).map(([k, [t, x]]) => `<button class="choice" ${act('talk', k)}><b>${t}</b><span class="sm muted">${x}</span></button>`).join('')}</div></div>`; else if (said) note += `<p class="note ok">${esc(L.mood)}</p>`;
   const rest = { mid: `${M.score.join('–')}`, sc: `${gl(0) || gl(1) ? `<div class="pad sm two"><span>${gl(0)}</span><span>${gl(1)}</span></div>` : ''}`, tk: `<p class="ltk sm ell">${L.tick ? `Elsewhere: ${esc(L.tick)}` : 'No goals elsewhere yet'}</p>`, pan: panel(L, tab) };
-  return { live: rest, tab, clock: pre ? 'Ready' : M.min === 46 && L.paused ? 'HT' : mn(M.min), pct: Math.min(100, M.min / M.end * 100),
-    ctl: M.pend ? '<p class="b" style="padding:10px 0">Waiting for your penalty decision</p>' : `<button class="btn p" ${act('play')} >${pre ? 'Start match' : L.paused ? 'Resume' : 'Pause'}</button><button class="btn" ${act('highlight')}>Next chance</button>${M.min < 45 ? `<button class="btn" ${act('toHt')}>Half-time</button>` : `<button class="btn" ${act('toFt')}>Full time</button>`}${seg('speed', [['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']], L.speed, 'Match speed')}<button class="btn snd" ${act('sound')} aria-pressed="${soundOn()}" aria-label="Sound" title="Sound ${soundOn() ? 'on' : 'off'}">${soundOn() ? ic.snd : ic.mute}</button>`,
+  const lastE = M.ev.filter((e) => !['tac', 'aitac'].includes(e.t)).at(-1), v = M.mo.at(-1) || 0, who = Math.abs(v) < .12 ? 'An even spell' : `${cname(v > 0 ? L.f.h : L.f.a)} on top`, p0 = Math.round(M.s[0].poss / Math.max(1, M.min));
+  const idle = pre ? `<p class="who">${esc(A.G.clubs[L.f.h].std)}</p><p>${esc(cname(L.f.h))} (${M.s[0].formation}) against ${esc(cname(L.f.a))} (${M.s[1].formation}).</p><p class="sm muted">Goals and good chances play here as close-up clips.</p>` : `<p class="who">${esc(who)}</p>${momentum(M.mo, L.s, evDots(M), [cname(L.f.h), cname(L.f.a)])}<div class="ist"><span><b class="num">${M.min ? p0 : 50}%</b> ball <b class="num">${M.min ? 100 - p0 : 50}%</b></span><span><b class="num">${M.s[0].shots}</b> shots <b class="num">${M.s[1].shots}</b></span><span><b class="num">${M.s[0].xg.toFixed(1)}</b> xG <b class="num">${M.s[1].xg.toFixed(1)}</b></span></div>${lastE ? `<p class="lst"><b>${mn(lastE.m)}</b> ${say(lastE, M)}</p>` : ''}`;
+  const itools = pre || M.pend ? '' : `<button class="btn sml" ${act('clips')} aria-pressed="${goalsOnly()}">${goalsOnly() ? 'Clips: goals only' : 'Clips: all good chances'}</button>${L.clip ? `<button class="btn sml" ${act('rewatch')}>Watch ${esc(L.clipT)} again</button>` : ''}`;
+  return { idle, itools, live: rest, tab, clock: pre ? 'Ready' : M.min === 46 && L.paused ? 'HT' : mn(M.min), pct: Math.min(100, M.min / M.end * 100),
+    ctl: M.pend ? '<p class="b" style="padding:10px 0">Waiting for your penalty decision</p>' : `<button class="btn p" ${act('play')} >${pre ? 'Start match' : L.paused ? 'Resume' : 'Pause'}</button>${L.st?.c ? `<button class="btn" ${act('skip')}>Skip clip</button>` : `<button class="btn" ${act('highlight')}>Next chance</button>`}${M.min < 45 ? `<button class="btn" ${act('toHt')}>Half-time</button>` : `<button class="btn" ${act('toFt')}>Full time</button>`}${seg('speed', [['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']], L.speed, 'Match speed')}<button class="btn snd" ${act('sound')} aria-pressed="${soundOn()}" aria-label="Sound" title="Sound ${soundOn() ? 'on' : 'off'}">${soundOn() ? ic.snd : ic.mute}</button>`,
     sh: pre || M.pend ? '' : `<span class="sm muted">${cool ? `${L.shoutSay || ''} Shout again in ${cool} min` : 'Shout from the touchline'}</span><div>${Object.entries(SHOUT).map(([k, t]) => `<button class="btn sml" ${act('shout', k)} ${cool || (M.min === 46 && L.paused) ? 'disabled' : ''}>${t}</button>`).join('')}</div>`, note, tabs: T.map(([k, l]) => `<button ${act('ltab', k)} ${tab === k ? 'aria-current="true"' : ''}>${l}</button>`).join('') };
 }
 export function liveView() {
   const L = A.live; if (L.stage === 'end') return review(L.f, true); 
-  return `<div class="nobar live grid"><div class="slab">${vsBar(L.f.h, L.f.a, '<span id="lv-mid"></span><small id="lv-clk"></small>')}<div class="clock"><i id="lv-pct"></i></div><div id="lv-sc"></div><div class="pz"><canvas id="lv-cv" role="img" aria-label="Live view of the pitch. ${esc(cname(L.f.h))} attack to the right."></canvas><div id="lv-ban" class="ban off" role="status"></div></div><div id="lv-tk"></div><div class="ctl" id="lv-ctl"></div><div class="shout" id="lv-sh"></div></div><div><div id="lv-note" class="stack"></div><div class="tabs" id="lv-tabs"></div><div id="lv-pan"></div></div></div>`;
+  return `<div class="nobar live grid"><div class="slab">${vsBar(L.f.h, L.f.a, '<span id="lv-mid"></span><small id="lv-clk"></small>')}<div class="clock"><i id="lv-pct"></i></div><div id="lv-sc"></div><div class="pz" id="lv-pz"><canvas id="lv-cv" role="img" aria-label="Close-up clip of the latest chance"></canvas><div class="idle"><div id="lv-idle"></div><div id="lv-it" class="row wrap"></div></div><div id="lv-ban" class="ban off" role="status"></div></div><div id="lv-tk"></div><div class="ctl" id="lv-ctl"></div><div class="shout" id="lv-sh"></div></div><div><div id="lv-note" class="stack"></div><div class="tabs" id="lv-tabs"></div><div id="lv-pan"></div></div></div>`;
 }
 function slot(id, html) { const e = $('#' + id); if (!e || e._h === html) return; const a = document.activeElement, k = a && e.contains(a) ? [a.dataset.act, a.dataset.v, a.dataset.ch] : null; e._h = html; e.innerHTML = html; if (k) [...e.querySelectorAll(k[2] ? '[data-ch]' : '[data-act]')].find((b) => (k[2] ? b.dataset.ch === k[2] : b.dataset.act === k[0] && b.dataset.v === k[1]))?.focus({ preventScroll: true }); }
 /** Update the live screen in place. Returns false when the page has to be built first. */
 export function liveUpdate() {
   const L = A.live; if (!$('#lv-cv') || L.stage === 'end' || $('#lv-cv')._f !== L.f) return false; const p = parts(L), z = !!L.frozen;
   slot('lv-clk', p.clock); $('#lv-pct').style.width = p.pct + '%'; slot('lv-ctl', p.ctl); slot('lv-tabs', p.tabs); const pan = $('#lv-pan');
-  if (!z) { slot('lv-sh', p.sh); slot('lv-note', p.note); slot('lv-mid', p.live.mid); slot('lv-sc', p.live.sc); slot('lv-tk', p.live.tk); } else if (L.stop === '' ) slot('lv-note', '');
-  if (!z || pan._t !== p.tab) { pan._t = p.tab; slot('lv-pan', p.live.pan); } if (!z) syncFeed(L); if (L.p2) L.p2.run = !L.paused && !L.M.pend; return true;
+  if (!z) { slot('lv-sh', p.sh); slot('lv-note', p.note); slot('lv-mid', p.live.mid); slot('lv-sc', p.live.sc); slot('lv-tk', p.live.tk); slot('lv-idle', p.idle); slot('lv-it', p.itools); } else if (L.stop === '' ) slot('lv-note', '');
+  if (!z || pan._t !== p.tab) { pan._t = p.tab; slot('lv-pan', p.live.pan); } if (!z) syncFeed(L); $('#lv-pz').classList.toggle('on', !!L.st?.c); return true;
 }
-export function liveMount() { const L = A.live, cv = $('#lv-cv'); if (!cv) return; cv._f = L.f; L.p2 = new Pitch2D(cv, L.M, A.G.clubs[L.f.h], A.G.clubs[L.f.a]); liveUpdate(); }
+export function liveMount() { const L = A.live, cv = $('#lv-cv'); if (!cv) return; cv._f = L.f; L.st = new Stage(cv, () => { if (A.live === L && L.stage !== 'end') render(); }); liveUpdate(); }
 // --- after the match -----------------------------------------------------
 const rated = (G, f, i) => `<table><thead><tr><th class="t">${esc(cname(i ? f.a : f.h))}</th><th>Mins</th><th>Rating</th></tr></thead><tbody>${f.lu[i].map(([id, sl, min, rt, sub]) => { const ev = f.ev.filter((e) => (e[0] === 'goal' && e[3] === id && e[5] !== 'og' && e[2] === i)).length, as = f.ev.filter((e) => e[0] === 'goal' && e[4] === id).length, y = f.ev.some((e) => e[0] === 'yel' && e[3] === id), r = f.ev.some((e) => e[0] === 'red' && e[3] === id), o = f.ev.some((e) => e[0] === 'goal' && e[5] === 'og' && e[3] === id); return `<tr><td class="t" style="white-space:normal"><span class="sm muted">${sub ? 'Sub' : sl}</span> ${pbtn(G.players[id])}${f.mom === id ? ' <span class="sm warn">best player</span>' : ''}<span class="sm muted">${[ev && `${ev} goal${ev > 1 ? 's' : ''}`, as && `${as} assist${as > 1 ? 's' : ''}`, o && 'own goal', r ? 'sent off' : y && 'booked'].filter(Boolean).map((x) => ' · ' + x).join('')}</span></td><td>${min}</td><td class="b">${rt.toFixed(1)}</td></tr>`; }).join('')}</tbody></table>`;
 export function report(f) {
@@ -164,3 +175,9 @@ export function report(f) {
 export const revBox = (v) => `<div class="grid g3"><div class="card"><h3>What worked</h3>${v.good.length ? ticks(v.good, true) : '<p class="muted">Not much today.</p>'}</div><div class="card"><h3>What did not</h3>${v.bad.length ? ticks(v.bad, false) : '<p class="muted">No real problems.</p>'}</div><div class="card"><h3>For next time</h3>${ticks(v.next, null)}</div></div>`;
 export function review(f, end) { const v = f.rev, w = v.res === 'W' ? 'You won' : v.res === 'D' ? 'Honours even' : 'You lost'; return `<div class="stack nobar"><h1>${w}</h1>${revBox(v)}${report(f)}${end ? `<div class="bar"><span class="sm muted">Your next line-up and tactics are up to you.</span><button class="btn p" ${act('nextRound')}>Continue</button></div>` : ''}</div>`; }
 on({ report: (i) => { const f = A.G.fx[+i]; if (!f.sc) return; dialog(`Matchday ${f.r}`, f.rev ? `<div class="stack">${revBox(f.rev).replace('grid g3', 'grid')}${report(f)}</div>` : report(f)); } });
+// --- watch any recorded shot again ---------------------------------------
+on({ clip: (v) => {
+  const [i, k] = v.split('|').map(Number), f = A.G.fx[i], l = A.shotAt(f, k); if (!l) return; const d = document.createElement('dialog'); d.setAttribute('aria-label', `Clip: ${mn(l.m)} ${N(l.p)}`);
+  d.innerHTML = `<div class="dh"><h2>${mn(l.m)} ${esc(N(l.p))}</h2><button class="icb" ${act('clipX')} aria-label="Close clip">${ic.x}</button></div><div class="db"><div class="pz on solo"><canvas class="clipcv" role="img" aria-label="Clip of the shot"></canvas></div><div class="row wrap" style="margin-top:12px"><button class="btn p" ${act('clipGo')}>Play again</button><button class="btn" ${act('clipSlow')}>Slow motion</button></div><p class="sm muted" style="margin-top:10px">The shot, the assist and the finish are from the match. The build-up is illustrated.</p></div>`;
+  document.body.append(d); d.addEventListener('close', () => d.remove()); d.addEventListener('click', (e) => { if (e.target === d) d.close(); }); d.showModal(); const sc = sceneFx(f, l), st = new Stage(d.querySelector('canvas')), go = (r) => { st.c = null; requestAnimationFrame(() => st.play(sc, r)); }; on({ clipGo: () => go(1), clipSlow: () => go(.45), clipX: () => d.close() }); go(.9);
+} });
