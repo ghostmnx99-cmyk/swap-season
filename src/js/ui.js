@@ -1,0 +1,58 @@
+// Shared interface helpers: state, events, dialogs and small components.
+import { unavailable, avg, askingPrice, buyCheck, sellCheck, sellOffer, GONE, YOU, curRound } from './season.js';
+import { clubBadge, ink } from './badge.js';
+import { POS_NAME, GROUP } from './team.js';
+import data from '../data/league.json';
+export const D = data;
+export const A = { screen: 'home', G: null, draft: null, tab: {}, live: null };
+export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+export const $ = (s, r = document) => r.querySelector(s);
+const H = {}; export const on = (o) => Object.assign(H, o);
+export let render = () => {}; export const setRender = (f) => { render = f; };
+export const act = (a, v, extra = '') => `data-act="${a}"${v === undefined ? '' : ` data-v="${esc(v)}"`} ${extra}`;
+const fire = (e, attr) => { const t = e.target.closest?.(`[${attr}]`); if (!t || t.disabled) return; const f = H[t.getAttribute(attr)]; if (f) f(t.dataset.v ?? t.value, t, e); };
+document.addEventListener('click', (e) => { if (Date.now() < A.noClick) return; fire(e, 'data-act'); });
+document.addEventListener('input', (e) => fire(e, 'data-in')); document.addEventListener('change', (e) => fire(e, 'data-ch'));
+export const money = (v) => (v >= 1000 ? `£${(v / 1000).toFixed(2)}bn` : `£${v % 1 ? v.toFixed(1) : v}m`);
+export const date = (d, o = { day: 'numeric', month: 'short' }) => new Date(d.slice(0, 10) + 'T12:00:00').toLocaleDateString('en-GB', o);
+const I = (p, f) => `<svg viewBox="0 0 24 24" fill="${f ? 'currentColor' : 'none'}" stroke="${f ? 'none' : 'currentColor'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+export const ic = { hub: I('<path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/>'), team: I('<path d="M8 4 3 7l2 4 2-1v10h10V10l2 1 2-4-5-3a4 4 0 0 1-8 0z"/>'), table: I('<path d="M4 6h16M4 12h16M4 18h16M9 4v16"/>'), what: I('<path d="M4 20V11M10 20V4M16 20v-7M21 20H3"/>'), more: I('<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="4"/>'), x: I('<path d="M6 6l12 12M18 6 6 18"/>'), ok: I('<path d="m4 13 5 5L20 7" stroke-width="3"/>'), no: I('<path d="M6 6l12 12M18 6 6 18" stroke-width="3"/>'), arr: I('<path d="M4 12h15M13 6l6 6-6 6" stroke-width="2.500"/>'), grip: I('<path d="M4 8h16M4 12h16M4 16h16"/>'), sun: I('<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>') };
+export const ticks = (l, good) => `<ul class="tick">${l.map((t) => `<li><span class="${good === true ? 'good' : good === false ? 'bad' : 'warn'}">${good === true ? ic.ok : good === false ? ic.no : ic.arr}</span>${esc(t)}</li>`).join('')}</ul>`;
+export const ovr = (n) => `<span class="ov ${n >= 85 ? 'a' : n >= 78 ? 'bb' : ''}" title="Overall rating (estimate)">${n}</span>`;
+export const seg = (a, opts, cur, label) => `<div class="seg" role="group" aria-label="${esc(label)}">${opts.map(([v, t]) => `<button ${act(a, v)} aria-pressed="${String(v) === String(cur)}">${esc(t)}</button>`).join('')}</div>`;
+export const sel = (a, opts, cur, label, cls = '') => `<select class="${cls}" data-ch="${a}" aria-label="${esc(label)}">${opts.map(([v, t]) => `<option value="${esc(v)}" ${String(v) === String(cur) ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
+export const formPills = (f) => `<span class="fm">${f.slice(-5).map((x) => `<b class="${x}">${x}</b>`).join('') || '<span class="muted sm">None yet</span>'}</span>`;
+export const club = (id) => (A.G && A.G.clubs[id]) || (A.G && A.G.gone && A.G.gone.id === id ? A.G.gone : null) || D.clubs.find((c) => c.id === id) || { id, name: 'Outside the league', c1: '#667788', c2: '#ffffff' };
+export const cb = (id, cls = 'bdg') => clubBadge(club(id), cls);
+export const cname = (id) => (id === GONE ? 'Outside the league' : club(id).name);
+const SHORT = { MCI: 'Man City', MUN: 'Man Utd', TOT: 'Spurs', NFO: 'Nott’m Forest', NEW: 'Newcastle', COV: 'Coventry', IPS: 'Ipswich', LEE: 'Leeds', HUL: 'Hull', CRY: 'Palace' };
+/** Full name on wide screens, familiar short name on phones. */
+export const nm2 = (id) => (SHORT[id] ? `<span class="nmF">${esc(cname(id))}</span><span class="nmS">${SHORT[id]}</span>` : esc(cname(id)));
+export const vsBar = (h, a, mid) => { const x = club(h), y = club(a); return `<div class="vs" style="--h1:${x.c1};--h2:${x.c2};--a1:${y.c1};--a2:${y.c2}"><div class="hm">${cb(h, 'bdg l')}<h2>${esc(x.name)}</h2></div><div class="mid">${mid}</div><div class="aw">${cb(a, 'bdg l')}<h2>${esc(y.name)}</h2></div></div>`; };
+// dialogs
+let dlg = null; const closers = [];
+export function dialog(title, body, { onClose, cls = '' } = {}) {
+  closeDialog(); dlg = document.createElement('dialog'); dlg.className = cls; dlg.setAttribute('aria-labelledby', 'dt'); dlg.innerHTML = `<div class="dh"><h2 id="dt">${esc(title)}</h2><button class="icb" ${act('close')} aria-label="Close">${ic.x}</button></div><div class="db">${body}</div>`;
+  document.body.append(dlg); const d = dlg; d.addEventListener('click', (e) => { if (e.target === d) closeDialog(); }); d.addEventListener('close', () => { d.remove(); if (dlg === d) dlg = null; onClose?.(); }); d.showModal(); return d;
+}
+export function closeDialog() { if (dlg) { const d = dlg; dlg = null; d.close(); } }
+on({ close: closeDialog });
+export const ask = (title, text, yes = 'Continue', danger = false) => new Promise((ok) => { let r = false; on({ askYes: () => { r = true; closeDialog(); } }); dialog(title, `<p>${esc(text)}</p><div class="row wrap" style="margin-top:18px"><button class="btn ${danger ? 'dang' : 'p'}" ${act('askYes')}>${esc(yes)}</button><button class="btn" ${act('close')}>Cancel</button></div>`, { onClose: () => ok(r) }); });
+let tt; export function toast(html, ms = 2400) { $('.toast')?.remove(); const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.innerHTML = html; (dlg || document.body).append(t); clearTimeout(tt); if (ms) tt = setTimeout(() => t.remove(), ms); return t; }
+// chart tooltip, shared by every [data-tip]
+let tip; const showTip = (e) => { const t = e.target.closest?.('[data-tip]'); if (!t) { tip?.remove(); tip = null; return; } if (!tip) { tip = document.createElement('div'); tip.className = 'tip'; document.body.append(tip); } tip.textContent = t.dataset.tip; const w = tip.offsetWidth; tip.style.left = Math.max(6, Math.min(innerWidth - w - 6, e.clientX - w / 2)) + 'px'; tip.style.top = Math.max(6, e.clientY - tip.offsetHeight - 14) + 'px'; };
+document.addEventListener('pointermove', showTip); document.addEventListener('pointerdown', showTip); document.addEventListener('scroll', () => { tip?.remove(); tip = null; }, true);
+// player card
+export const natAge = (p) => `${p.un?.includes('age') ? 'age not verified' : p.age}${p.un?.includes('nationality') ? '' : ' · ' + esc(p.nat)}`;
+export const status = (p, r) => { const u = unavailable(p, r); if (!u) return ''; const b = u === 'injured' ? p.hurt : p.sus; return `${u === 'injured' ? 'Injured' : 'Suspended'}, ${b > 38 ? 'out for the season' : 'back matchday ' + b}`; };
+on({ player: (id) => {
+  const G = A.G, p = G ? G.players[id] : { ...D.players.find((x) => x.id === +id) }; if (!p) return; if (!G) p.c0 = p.c;
+  const att = [['Attack', p.att], ['Midfield', p.mid], ['Defence', p.def], ['Goalkeeping', p.gk], ['Stamina', p.sta], ['Injury risk', p.inj]];
+  const s = G ? p.s : null, st = G && status(p, curRound(G)); let mk = '';
+  if (G && G.jan.state === 'open') { if (p.c === YOU) { const w = sellCheck(G, p), o = sellOffer(G, p); mk = `<button class="btn" ${w ? 'disabled' : ''} ${act('sell', p.id)}>Sell to ${esc(cname(o.to))} for ${money(o.fee)}</button>${w ? `<p class="sm muted">${esc(w)}.</p>` : ''}`; } else { const w = buyCheck(G, p); mk = `<button class="btn p" ${w ? 'disabled' : ''} ${act('buy', p.id)}>Sign for ${money(askingPrice(G, p))}</button>${w ? `<p class="sm muted">${esc(w)}.</p>` : ''}`; } }
+  dialog(p.f || p.n, `<div class="row wrap">${cb(p.c === GONE ? p.c0 : p.c, 'bdg l')}<div class="grow"><p class="b">${esc(cname(p.c))}</p><p class="muted">${p.pos.map((x) => POS_NAME[x]).join(', ')}</p><p class="muted">${natAge(p)}</p></div><div style="text-align:center">${ovr(p.ovr)}<p class="b num">${money(p.val)}</p></div></div>
+  ${st ? `<p class="note err" style="margin-top:14px">${esc(st)}.</p>` : ''}<div style="margin-top:14px">${att.map(([n, v]) => `<div class="att"><span>${n}</span><span class="meter"><i style="width:${v}%"></i></span><b class="num">${v}</b></div>`).join('')}</div>
+  <p class="sm muted" style="margin-top:10px">Ratings, positions and value are this game’s estimates, not official figures.${p.un ? ` Not verified: ${p.un.join(', ')}.` : ''}</p>
+  ${s ? `<div class="tw" style="margin-top:14px"><table><thead><tr><th>Mins</th><th>Goals</th><th>Assists</th><th>Clean sheets</th><th>Yellow</th><th>Red</th><th>Avg rating</th></tr></thead><tbody><tr><td>${s.min}</td><td>${s.g}</td><td>${s.a}</td><td>${s.cs}</td><td>${s.y}</td><td>${s.r}</td><td>${s.rn ? avg(p).toFixed(2) : '–'}</td></tr></tbody></table></div>` : ''}${mk ? `<div class="stack" style="margin-top:16px">${mk}</div>` : ''}`);
+} });
+export const pbtn = (p, t) => `<button class="pn ell" ${act('player', p.id)}>${esc(t || p.n)}</button>`;

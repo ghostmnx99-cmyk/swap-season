@@ -1,0 +1,17 @@
+{
+ "name": "swap-season",
+ "private": true,
+ "type": "module",
+ "devDependencies": {
+  "@fontsource/barlow": "^5.3.1",
+  "@fontsource/barlow-condensed": "^5.3.1",
+  "esbuild": "^0.28.2"
+ },
+ "scripts": {
+  "build": "node build.mjs",
+  "test": "node tests/unit.mjs",
+  "test:ui": "bash tests/run-ui.sh",
+  "test:pwa": "node tests/pwa.cjs",
+  "tune": "node tests/tune.mjs 0 200"
+ }
+}
