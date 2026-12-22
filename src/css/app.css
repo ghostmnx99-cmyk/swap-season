@@ -106,4 +106,4 @@ dialog{border:1px solid var(--line);border-radius:10px;background:var(--card);co
 @media(prefers-reduced-motion:no-preference){.feed .goal{animation:none}.feed .goal.new{animation:g .5s}.ln{stroke-dasharray:1;stroke-dashoffset:1;animation:dr .45s .1s forwards ease-out}.ln:not(.a){animation-delay:.5s}@keyframes dr{to{stroke-dashoffset:0}}.pop{animation:pp .3s .9s both}@keyframes pp{from{opacity:0}to{opacity:1}}.ban:not(.off){animation:bn .3s}@keyframes bn{from{transform:translateY(-50%) scaleY(0)}}}
 .snd svg{width:22px;height:22px}#lv-note:not(:empty){margin-bottom:12px}.ltk{padding-top:8px;margin:0}@media(min-width:900px){.live.grid{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}.live .talk{grid-template-columns:1fr 1fr}.live .slab{position:sticky;top:70px}}@media(max-width:560px){.live .vs .mid{font-size:1.75rem}}
 dialog .pitch .sh{width:34px;height:34px;font-size:1rem}
-.pn{min-width:28px}
+.pn,.clb .pn{min-width:28px}
