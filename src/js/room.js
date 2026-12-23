@@ -3,6 +3,7 @@
 import { hash } from './rng.js';
 import { YOU, squadOf, unavailable } from './season.js';
 import { GROUP } from './team.js';
+import { lastMd } from './world.js';
 import { mor, team, clamp } from './career.js';
 import { trait } from './traits.js';
 
@@ -97,7 +98,7 @@ export function saidGoodbye(G, p, l) {
   for (const x of pals) mor(x, p.ovr >= 82 ? -9 : -6);
   if (pals.length) {
     G.news.push({
-      r: Math.min(38, G.round),
+      r: Math.min(lastMd(G), G.round),
       t: `${pals.map((x) => x.n).join(' and ')} ${pals.length > 1 ? 'are' : 'is'} upset that ${p.n} has gone.`,
       k: 'bad',
     });

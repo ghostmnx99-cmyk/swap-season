@@ -16,6 +16,9 @@ import { face } from './looks.js';
 import { POS_NAME } from './team.js';
 import { trait, traitName, TRAITS } from './traits.js';
 import data from '../data/league.json';
+import world from '../data/world.json';
+import { setWorld, everyone, lastMd, leagueList } from './world.js';
+setWorld(world, data);
 export const D = data;
 export const A = { screen: 'home', G: null, draft: null, tab: {}, live: null };
 export const esc = (s) =>
@@ -98,7 +101,7 @@ export const formPills = (f) =>
 export const club = (id) =>
   (A.G && A.G.clubs[id]) ||
   (A.G && A.G.gone && A.G.gone.id === id ? A.G.gone : null) ||
-  D.clubs.find((c) => c.id === id) || { id, name: 'Outside the league', c1: '#667788', c2: '#ffffff' };
+  everyone().clubs.get(id) || { id, name: 'Outside the league', c1: '#667788', c2: '#ffffff' };
 export const cb = (id, cls = 'bdg') => clubBadge(club(id), cls);
 export const cname = (id) => (id === GONE ? 'Outside the league' : club(id).name);
 const SHORT = {
@@ -113,9 +116,32 @@ const SHORT = {
   HUL: 'Hull',
   CRY: 'Palace',
 };
+const BRIEF = {
+  'Wolverhampton Wanderers': 'Wolves',
+  'West Bromwich Albion': 'West Brom',
+  'Queens Park Rangers': 'QPR',
+  'Sheffield United': 'Sheff Utd',
+  'Sheffield Wednesday': 'Sheff Wed',
+  'Nottingham Forest': 'Nott’m Forest',
+  'Manchester City': 'Man City',
+  'Manchester United': 'Man Utd',
+  'Preston North End': 'Preston',
+};
+/** The part of a long name that everyone uses: Peterborough, not Peterborough United. */
+const brief = (n) =>
+  BRIEF[n] ||
+  (n.length > 12
+    ? n.replace(
+        /^(?!Bristol|Notts)(.{4,}) (United|City|Town|Wanderers|Rovers|Albion|Athletic|County|Argyle|Alexandra|Orient)$/,
+        '$1',
+      )
+    : n);
 /** Full name on wide screens, familiar short name on phones. */
-export const nm2 = (id) =>
-  SHORT[id] ? `<span class="nmF">${esc(cname(id))}</span><span class="nmS">${SHORT[id]}</span>` : esc(cname(id));
+export const nm2 = (id) => {
+  const n = cname(id);
+  const s = SHORT[id] || (id === YOU && !A.G?.take ? n : brief(n));
+  return s === n ? esc(n) : `<span class="nmF">${esc(n)}</span><span class="nmS">${esc(s)}</span>`;
+};
 export const vsBar = (h, a, mid) => {
   const x = club(h);
   const y = club(a);
@@ -259,12 +285,21 @@ export const status = (p, r) => {
   const u = unavailable(p, r);
   if (!u) return '';
   const b = u === 'injured' ? p.hurt : p.sus;
-  return `${u === 'injured' ? 'Injured' : 'Suspended'}, ${b > 38 ? 'out for the season' : 'back matchday ' + b}`;
+  return `${u === 'injured' ? 'Injured' : 'Suspended'}, ${b > (A.G ? lastMd(A.G) : 38) ? 'out for the season' : 'back matchday ' + b}`;
+};
+/** The league of a player who is not in yours. */
+const lgName = (p) => {
+  const k = club(p.c).lg;
+  return A.G && !A.G.order.includes(p.c) && k
+    ? leagueList()
+        .find((x) => x[0] === k)?.[1]
+        .replace(/^(Prem|Champ)/, 'the $1')
+    : '';
 };
 on({
   player: (id) => {
     const G = A.G;
-    const p = G ? G.players[id] : { ...D.players.find((x) => x.id === +id) };
+    const p = G ? G.players[id] : everyone().players.get(+id) && { ...everyone().players.get(+id) };
     if (!p) return;
     if (!G) p.c0 = p.c;
     const att = [
@@ -275,7 +310,7 @@ on({
       ['Stamina', p.sta],
       ['Injury risk', p.inj],
     ];
-    const s = G ? p.s : null;
+    const s = G && !p.far && !p.guest ? p.s : null;
     const st = G && status(p, curRound(G));
     let mk = '';
     if (G && winOpen(G)) {
@@ -290,7 +325,7 @@ on({
     }
     dialog(
       p.f || p.n,
-      `<div class="row wrap">${pface(p, 'face l')}<div class="grow"><p class="b row" style="gap:6px">${cb(p.c === GONE ? p.c0 : p.c, 'bdg s')}${esc(cname(p.c))}</p><p class="muted">${p.pos.map((x) => POS_NAME[x]).join(', ')}</p><p class="muted">${natAge(p)}</p>${trait(p) ? `<p style="margin-top:6px"><span class="trait">${traitName(p)}</span></p>` : ''}</div><div style="text-align:center">${ovr(p.ovr)}<p class="b num">${money(p.val)}</p></div></div>
+      `<div class="row wrap">${pface(p, 'face l')}<div class="grow"><p class="b row" style="gap:6px">${cb(p.c === GONE ? p.c0 : p.c, 'bdg s')}${esc(cname(p.c))}</p><p class="muted">${p.pos.map((x) => POS_NAME[x]).join(', ')}</p><p class="muted">${natAge(p)}</p>${lgName(p) ? `<p class="muted">Plays in ${esc(lgName(p))}</p>` : ''}${trait(p) ? `<p style="margin-top:6px"><span class="trait">${traitName(p)}</span></p>` : ''}</div><div style="text-align:center">${ovr(p.ovr)}<p class="b num">${money(p.val)}</p></div></div>
   ${st ? `<p class="note err" style="margin-top:14px">${esc(st)}.</p>` : ''}<div style="margin-top:14px">${att.map(([n, v]) => `<div class="att"><span>${n}</span><span class="meter"><i style="width:${v}%"></i></span><b class="num">${v}</b></div>`).join('')}</div>
   <p class="sm muted" style="margin-top:10px">Ratings, positions and value are this game’s estimates, not official figures.${trait(p) ? ` <b>${traitName(p)}:</b> ${TRAITS[trait(p)][1]}` : ''}${p.un ? ` Not verified: ${p.un.join(', ')}.` : ''}</p>
   ${G && A.scoutSays?.(p) ? `<p class="note" style="margin-top:12px"><b>Your scouts:</b> ${A.scoutSays(p)}</p>` : ''}${s ? `<div class="tw" style="margin-top:14px"><table><thead><tr><th>Mins</th><th>Goals</th><th>Assists</th><th>Clean sheets</th><th>Yellow</th><th>Red</th><th>Avg rating</th></tr></thead><tbody><tr><td>${s.min}</td><td>${s.g}</td><td>${s.a}</td><td>${s.cs}</td><td>${s.y}</td><td>${s.r}</td><td>${s.rn ? avg(p).toFixed(2) : '–'}</td></tr></tbody></table></div>${p.cu ? `<p class="sm muted" style="margin-top:6px">In the cups: ${p.cu.n} match${p.cu.n > 1 ? 'es' : ''}, ${p.cu.g} goal${p.cu.g === 1 ? '' : 's'}, ${p.cu.a} assist${p.cu.a === 1 ? '' : 's'}.</p>` : ''}` : ''}${G && p.c === YOU ? `<div class="card" style="margin-top:14px"><div class="att"><span>Morale</span><span class="meter"><i class="${p.mor < 40 ? 'over' : ''}" style="width:${p.mor}%"></i></span><b class="num">${p.mor}</b></div><div class="att"><span>Fitness</span><span class="meter"><i style="width:${p.fit}%"></i></span><b class="num">${p.fit}</b></div><p class="sm" style="margin-top:8px">${p.pot > p.ovr + 1 ? `Coaches think he could reach about <b>${p.pot}</b>. Regular matches speed that up.` : p.age >= 32 ? 'Past his peak. His ratings will slowly drop.' : 'Close to his best level.'}</p><p class="sm" style="margin-top:6px">${A.friends?.(p) || ''}</p></div>` : ''}${G && p.c === YOU && A.playerTalk ? A.playerTalk(p) : ''}${G && A.playerShots ? A.playerShots(p) : ''}${mk ? `<div class="stack" style="margin-top:16px">${mk}</div>` : ''}`,

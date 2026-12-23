@@ -1,0 +1,149 @@
+# league|name in the player list|id|name|short|main colour|second colour|ground (League Two only)
+ch|West Ham|g-westhamunite|West Ham United|WHU|#7a263a|#1bb1e7|
+ch|Wolves|g-wolverhampto|Wolverhampton Wanderers|WOL|#fdb913|#231f20|
+ch|Burnley||Burnley|BUR|#6c1d45|#99d6ea|
+ch|Southampton||Southampton|SOU|#d71920|#ffffff|
+ch|Birmingham City||Birmingham City|BIR|#0000c8|#ffffff|
+ch|Middlesbrough||Middlesbrough|MID|#d71920|#ffffff|
+ch|Swansea City||Swansea City|SWA|#ffffff|#121212|
+ch|Millwall||Millwall|MIL|#001d5e|#ffffff|
+ch|Stoke City||Stoke City|STK|#e03a3e|#ffffff|
+ch|Derby County||Derby County|DER|#ffffff|#000000|
+ch|Watford||Watford|WAT|#fbee23|#11210c|
+ch|Bolton||Bolton Wanderers|BOL|#ffffff|#263c7e|
+ch|Norwich||Norwich City|NOR|#fff200|#00a650|
+ch|Sheffield Utd||Sheffield United|SHU|#ee2737|#ffffff|
+ch|Portsmouth||Portsmouth|POR|#001489|#ffffff|
+ch|Charlton Ath||Charlton Athletic|CHA|#d4021d|#ffffff|
+ch|Wrexham||Wrexham|WRE|#c8102e|#ffffff|
+ch|Bristol City||Bristol City|BRC|#e21a23|#ffffff|
+ch|Blackburn Rovers||Blackburn Rovers|BLB|#009ee0|#ffffff|
+ch|Preston||Preston North End|PNE|#ffffff|#1a2c5b|
+ch|West Brom||West Bromwich Albion|WBA|#122f67|#ffffff|
+ch|QPR||Queens Park Rangers|QPR|#1d5ba4|#ffffff|
+ch|Lincoln City||Lincoln City|LIN|#e2001a|#ffffff|
+ch|Cardiff City||Cardiff City|CAR|#0070b5|#ffffff|
+l1|Leicester City||Leicester City|LEI|#003090|#fdbe11|
+l1|Sheffield Wed||Sheffield Wednesday|SHW|#0e00f7|#ffffff|
+l1|Wycombe||Wycombe Wanderers|WYC|#7db9e8|#0a2240|
+l1|Oxford United||Oxford United|OXF|#ffe500|#0a2240|
+l1|MK Dons||MK Dons|MKD|#ffffff|#c8102e|
+l1|Stockport||Stockport County|STO|#005ba8|#ffffff|
+l1|Luton Town||Luton Town|LUT|#f78f1e|#002d62|
+l1|Leyton Orient||Leyton Orient|LEY|#d9211d|#ffffff|
+l1|Reading||Reading|REA|#004494|#ffffff|
+l1|Plymouth Argyle||Plymouth Argyle|PLY|#003c25|#ffffff|
+l1|Mansfield Town||Mansfield Town|MNS|#ffc72c|#0033a0|
+l1|Wigan Athletic||Wigan Athletic|WIG|#1d59af|#ffffff|
+l1|Stevenage||Stevenage|STE|#d2122e|#ffffff|
+l1|Huddersfield||Huddersfield Town|HUD|#0e63ad|#ffffff|
+l1|Bradford City||Bradford City|BRA|#8b1538|#f2a900|
+l1|Doncaster||Doncaster Rovers|DON|#e4002b|#ffffff|
+l1|Blackpool||Blackpool|BPL|#f68712|#ffffff|
+l1|Notts County||Notts County|NTC|#000000|#ffffff|
+l1|Peterborough||Peterborough United|PET|#0058a5|#ffffff|
+l1|Barnsley||Barnsley|BAR|#d71921|#ffffff|
+l1|Bromley FC||Bromley|BRO|#ffffff|#111111|
+l1|AFC Wimbledon||AFC Wimbledon|WIM|#0b3d91|#ffe500|
+l1|Cambridge Utd||Cambridge United|CAM|#f9b000|#111111|
+l1|Burton Albion||Burton Albion|BRT|#fde100|#111111|
+l2|Cheltenham Town||Cheltenham Town|CHT|#d2122e|#ffffff|Whaddon Road
+l2|Tranmere Rovers||Tranmere Rovers|TRA|#ffffff|#0033a0|Prenton Park
+l2|Salford City||Salford City|SAL|#d2122e|#ffffff|Moor Lane
+l2|Chesterfield||Chesterfield|CHF|#0055a5|#ffffff|SMH Group Stadium
+l2|Exeter City||Exeter City|EXE|#e2231a|#000000|St James Park
+l2|Port Vale||Port Vale|PVL|#ffffff|#111111|Vale Park
+l2|Northampton||Northampton Town|NTH|#6d1f36|#ffffff|Sixfields Stadium
+l2|Swindon Town||Swindon Town|SWI|#d2122e|#ffffff|County Ground
+l2|Crawley Town||Crawley Town|CRA|#e2001a|#ffffff|Broadfield Stadium
+l2|Rotherham Utd||Rotherham United|ROT|#d9211d|#ffffff|New York Stadium
+l2|Grimsby Town||Grimsby Town|GRI|#000000|#ffffff|Blundell Park
+l2|Colchester||Colchester United|COL|#0a5ba8|#ffffff|Colchester Community Stadium
+l2|Crewe Alexandra||Crewe Alexandra|CRW|#d2122e|#ffffff|Gresty Road
+l2|Oldham Athletic||Oldham Athletic|OLD|#0a4595|#ffffff|Boundary Park
+l2|Fleetwood Town||Fleetwood Town|FLE|#d2122e|#ffffff|Highbury Stadium
+l2|Barnet||Barnet|BNT|#f58220|#111111|The Hive
+l2|Walsall||Walsall|WAL|#d2122e|#ffffff|Bescot Stadium
+l2|York City||York City|YOR|#c8102e|#0a2f6b|York Community Stadium
+l2|Gillingham||Gillingham|GIL|#0a4595|#ffffff|Priestfield Stadium
+l2|Bristol Rovers||Bristol Rovers|BRR|#0a5ba8|#ffffff|Memorial Stadium
+l2|Accrington||Accrington Stanley|ACC|#d2122e|#ffffff|Crown Ground
+l2|Shrewsbury||Shrewsbury Town|SHR|#0a4595|#f9b000|New Meadow
+l2|Rochdale||Rochdale|ROC|#0a4595|#111111|Spotland
+l2|Newport County||Newport County|NEP|#f9b000|#111111|Rodney Parade
+es|Real Madrid||Real Madrid|RMA|#ffffff|#febe10|
+es|FC Barcelona||Barcelona|FCB|#a50044|#004d98|
+es|Atlético de Madrid||Atlético Madrid|ATM|#cb3524|#ffffff|
+es|Athletic Club||Athletic Club|ATH|#ee2523|#ffffff|
+es|Real Sociedad||Real Sociedad|RSO|#0067b1|#ffffff|
+es|Real Betis||Real Betis|BET|#00954c|#ffffff|
+es|Villarreal CF||Villarreal|VIL|#ffe667|#005187|
+es|CA Osasuna||Osasuna|OSA|#d91a21|#0a346f|
+es|Celta||Celta Vigo|CEL|#8ac3ee|#ffffff|
+es|Rayo Vallecano||Rayo Vallecano|RAY|#ffffff|#e53027|
+es|Getafe CF||Getafe|GET|#005999|#ffffff|
+es|RC Deportivo||Deportivo La Coruña|DEP|#0072ce|#ffffff|
+es|Levante UD||Levante|LEV|#005ca5|#b4053f|
+es|Sevilla FC||Sevilla|SEV|#ffffff|#d4021d|
+es|RCD Espanyol||Espanyol|ESP|#007fc8|#ffffff|
+es|R. Racing Club||Racing Santander|RAC|#00843d|#ffffff|
+es|Valencia CF||Valencia|VAL|#ffffff|#ee3524|
+es|D. Alavés||Alavés|ALA|#0761af|#ffffff|
+es|Málaga CF||Málaga|MLG|#0a7ac2|#ffffff|
+es|Elche CF||Elche|ELC|#ffffff|#05642c|
+fr|Paris SG||Paris Saint-Germain|PSG|#004170|#da291c|
+fr|RC Lens||Lens|RCL|#ec1c24|#fff200|
+fr|OL||Lyon|LYO|#ffffff|#1a3e8c|
+fr|Stade Rennais FC||Rennes|REN|#e23b2a|#111111|
+fr|AS Monaco||Monaco|MON|#e63031|#ffffff|
+fr|LOSC Lille||Lille|LIL|#e01e13|#20325f|
+fr|OM||Marseille|MAR|#2faee0|#ffffff|
+fr|Strasbourg||Strasbourg|STR|#009fe3|#ffffff|
+fr|Paris FC||Paris FC|PFC|#0a2a5e|#6cb4ee|
+fr|Toulouse FC||Toulouse|TOU|#5b2c82|#ffffff|
+fr|FC Lorient||Lorient|LOR|#f58113|#111111|
+fr|Stade Brestois 29||Brest|BST|#ed1c24|#ffffff|
+fr|OGC Nice||Nice|NCE|#ce1126|#111111|
+fr|Le Mans FC||Le Mans|LEM|#d2122e|#f9b000|
+fr|Angers SCO||Angers|ANG|#111111|#ffffff|
+fr|AJ Auxerre||Auxerre|AUX|#ffffff|#0072ce|
+fr|Havre AC||Le Havre|HAV|#6cace4|#0a2240|
+fr|ESTAC Troyes||Troyes|TRO|#009fe3|#ffffff|
+it|Lombardia FC||Inter|INT|#0068a8|#111111|
+it|Milano FC||Milan|ACM|#fb090b|#111111|
+it|SSC Napoli||Napoli|NAP|#12a0d7|#ffffff|
+it|Juventus||Juventus|JUV|#ffffff|#111111|
+it|Bergamo Calcio||Atalanta|ATA|#1e71b8|#111111|
+it|AS Roma||Roma|ROM|#8e1f2f|#f0bc42|
+it|Lecce||Lecce|LEC|#ffed00|#d2122e|
+it|Como||Como|COM|#003da5|#ffffff|
+it|Fiorentina||Fiorentina|FIO|#482e92|#ffffff|
+it|Sassuolo||Sassuolo|SAS|#00a752|#111111|
+it|Latium||Lazio|LAZ|#87d8f7|#ffffff|
+it|Bologna||Bologna|BGN|#1a2f48|#a21c26|
+it|Torino||Torino|TOR|#8a1e03|#ffffff|
+it|Cagliari||Cagliari|CAG|#002350|#b01028|
+it|Frosinone||Frosinone|FRO|#ffe500|#0a4595|
+it|Udinese||Udinese|UDI|#ffffff|#111111|
+it|Venezia||Venezia|VEN|#111111|#f58220|
+it|Genoa||Genoa|GEN|#a21c26|#002350|
+it|Monza||Monza|MNZ|#d2122e|#ffffff|
+it|Parma||Parma|PAR|#ffffff|#ffd200|
+de|FC Bayern München||Bayern Munich|BAY|#dc052d|#ffffff|
+de|Borussia Dortmund||Borussia Dortmund|BVB|#fde100|#111111|
+de|VfB Stuttgart||Stuttgart|VFB|#ffffff|#e32219|
+de|TSG Hoffenheim||Hoffenheim|HOF|#1c63b7|#ffffff|
+de|Leverkusen||Bayer Leverkusen|B04|#e32221|#111111|
+de|RB Leipzig||RB Leipzig|RBL|#ffffff|#dd0741|
+de|SC Freiburg||Freiburg|FRE|#e10a17|#111111|
+de|Frankfurt||Eintracht Frankfurt|SGE|#111111|#e1000f|
+de|1. FSV Mainz 05||Mainz 05|M05|#c3141e|#ffffff|
+de|M'gladbach||Borussia Mönchengladbach|BMG|#ffffff|#111111|
+de|Hamburger SV||Hamburg|HSV|#ffffff|#0a5ba8|
+de|SV Werder Bremen||Werder Bremen|SVW|#1d9053|#ffffff|
+de|1. FC Köln||Köln|KOE|#ffffff|#ed1c24|
+de|FC Schalke 04||Schalke 04|S04|#004d9d|#ffffff|
+de|Union Berlin||Union Berlin|FCU|#eb1923|#ffd400|
+de|FC Augsburg||Augsburg|FCA|#ba3733|#46714d|
+de|SV Elversberg||Elversberg|ELV|#111111|#ffffff|
+de|SC Paderborn 07||Paderborn|SCP|#005ca9|#111111|

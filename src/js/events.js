@@ -1,7 +1,8 @@
 // The inbox: messages that need an answer. Each option changes something and returns the outcome in words.
 import { rng, hash } from './rng.js';
 import { YOU, squadOf, table, move, unavailable, sellOffer, sellCheck, ord, winOpen } from './season.js';
-import { pick, mail, mor, team, board, fans, myFx, cash, lastRes } from './career.js';
+import { pick, mail, mor, team, board, fans, myFx, cash, lastRes, purse } from './career.js';
+import { lastMd } from './world.js';
 
 import { RIVAL_EV, suitor, boss, nudge } from './rivals.js';
 import { ROOM_EV } from './room.js';
@@ -258,16 +259,16 @@ export const EV = {
         : {
             from: 'Commercial team',
             subj: 'A sponsor wants a stadium deal',
-            text: 'A betting company will pay £12m to put its name all over your stadium. Fans will not like it.',
+            text: `A betting company will pay £${purse(G, 12)}m to put its name all over your stadium. Fans will not like it.`,
           },
     opts: [
       [
         'Take the money',
         (G) => {
-          cash(G, 12);
+          cash(G, purse(G, 12));
           fans(G, -9);
           board(G, 4);
-          return '£12m goes into your transfer budget. The fans are angry.';
+          return `£${purse(G, 12)}m goes into your transfer budget. The fans are angry.`;
         },
       ],
       [
@@ -384,22 +385,22 @@ export const EV = {
           },
     opts: [
       [
-        'Ask for £25m',
+        'Ask for more money',
         (G) => {
           const ok = hash(G.seed, G.round, 'f') % 100 < G.car.board;
           if (ok) {
-            cash(G, 25);
-            return 'Approved. £25m has been added to your budget.';
+            cash(G, purse(G, 25));
+            return `Approved. £${purse(G, 25)}m has been added to your budget.`;
           }
           board(G, -4);
           return 'They say no, and seem a little annoyed.';
         },
       ],
       [
-        'Ask for £10m',
+        'Ask for a smaller amount',
         (G) => {
-          cash(G, 10);
-          return 'Approved. £10m has been added to your budget.';
+          cash(G, purse(G, 10));
+          return `Approved. £${purse(G, 10)}m has been added to your budget.`;
         },
       ],
       [
@@ -685,16 +686,16 @@ export const EV = {
         : {
             from: 'Commercial team',
             subj: 'A documentary crew wants in',
-            text: 'Cameras in the dressing room for a month, and £6m for the budget. The players are not sure.',
+            text: `Cameras in the dressing room for a month, and £${purse(G, 6)}m for the budget. The players are not sure.`,
           },
     opts: [
       [
         'Let them in',
         (G) => {
-          cash(G, 6);
+          cash(G, purse(G, 6));
           team(G, -4);
           fans(G, 4);
-          return '£6m banked. One player has started doing his hair before training.';
+          return `£${purse(G, 6)}m banked. One player has started doing his hair before training.`;
         },
       ],
       [
@@ -765,11 +766,11 @@ export function inbox(G) {
   const c = G.car;
   const q = rng(hash(G.seed, 'mail', G.round));
   for (const m of c.inbox) {
-    if (m.opts && m.res === undefined && (m.s !== c.season || m.r < G.round - 2 || G.round > 38)) {
+    if (m.opts && m.res === undefined && (m.s !== c.season || m.r < G.round - 2 || G.round > lastMd(G))) {
       m.res = 'You did not answer in time.';
     }
   }
-  if (G.over || G.round > 38 || c.inbox.filter((m) => m.opts && m.res === undefined).length >= 2) return;
+  if (G.over || G.round > lastMd(G) || c.inbox.filter((m) => m.opts && m.res === undefined).length >= 2) return;
   const pri = winOpen(G) && q() < 0.6 ? ['bid'] : [];
   if (rng(hash(G.seed, 'words', G.round))() < 0.6) pri.unshift('mind');
   const rest = Object.keys(EV)

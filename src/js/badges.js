@@ -1,7 +1,8 @@
 // The player's own club badge pictures. They never leave the device.
 import * as store from './store.js';
-import { A, D, on, act, esc, render, toast } from './ui.js';
+import { A, on, act, esc, render, toast } from './ui.js';
 import { clubBadge, setOwn } from './badge.js';
+import { everyone, leagueList } from './world.js';
 
 // --- the player's own badge pictures ------------------------------------------------
 let own = {};
@@ -27,6 +28,24 @@ const WORD = {
   SUN: 'sunderland',
   TOT: 'tottenham|spurs',
 };
+const bare = (s) =>
+  s
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[^a-z]/g, '');
+/** The club a picture belongs to, from its file name: a full club name first, then the usual short ones. */
+export function whose(file) {
+  const l = [...everyone().clubs.values()].map((c) => [c.id, bare(c.name)]).sort((a, b) => b[1].length - a[1].length);
+  const f = bare(file.replace(/\.\w+$/, ''));
+  const full = l.find((x) => f.includes(x[1]));
+  if (full) return full[0];
+  const word = Object.keys(WORD).find(
+    (k) => new RegExp(WORD[k], 'i').test(file) || file.toUpperCase().startsWith(k + '.'),
+  );
+  if (word) return word;
+  const part = f.length > 3 ? l.filter((x) => x[1].includes(f)) : [];
+  return part.length === 1 ? part[0][0] : undefined;
+}
 const small = (f) =>
   new Promise((ok, no) => {
     const u = URL.createObjectURL(f);
@@ -74,9 +93,7 @@ on({
     let n = 0;
     const miss = [];
     for (const f of [...(el.files || [])]) {
-      const id = Object.keys(WORD).find(
-        (k) => new RegExp(WORD[k], 'i').test(f.name) || f.name.toUpperCase().startsWith(k + '.'),
-      );
+      const id = whose(f.name);
       try {
         if (!id) throw 0;
         own[id] = await small(f);
@@ -95,5 +112,18 @@ on({
 const pick = (k, t, many) =>
   `<label class="btn sml ${many ? 'p' : ''}" style="position:relative;cursor:pointer">${t}<input type="file" accept="image/*" ${many ? 'multiple' : ''} data-ch="${many ? 'bdMany' : 'bdOne'}" data-k="${k}" aria-label="${t}" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px"></label>`;
 export function badgesView() {
-  return `<div class="stack"><div class="hd"><h1>Club badges</h1><button class="btn" ${act(A.G ? 'tab' : 'home', A.G ? 'hub' : undefined)}>${A.G ? 'Back to your season' : 'Main menu'}</button></div><p>The real badges belong to the clubs, so the game cannot include them. You can add pictures you have saved yourself. They stay on this device and show everywhere in the game.</p><div class="row wrap">${pick('', 'Add several at once', true)}<span class="sm muted grow" style="min-width:200px">Name each file after its club, such as arsenal.png.</span></div><div class="card"><ul class="li">${D.clubs.map((c) => `<li class="row">${clubBadge(c, 'bdg m')}<b class="grow">${esc(c.name)}</b>${own[c.id] ? `<button class="btn sml" ${act('bdDel', c.id)} aria-label="Remove the ${esc(c.name)} picture">Remove</button>` : ''}${pick(c.id, own[c.id] ? 'Change' : 'Add')}</li>`).join('')}</ul></div></div>`;
+  return `<div class="stack"><div class="hd"><h1>Club badges</h1><button class="btn" ${act(A.G ? 'tab' : 'home', A.G ? 'hub' : undefined)}>${A.G ? 'Back to your season' : 'Main menu'}</button></div><p>The real badges belong to the clubs, so the game cannot include them. You can add pictures you have saved yourself. They stay on this device and show everywhere in the game.</p><div class="row wrap">${pick('', 'Add several at once', true)}<span class="sm muted grow" style="min-width:200px">Name each file after its club, such as arsenal.png or real-madrid.png.</span></div>${leagueList()
+    .map(
+      ([k, n]) =>
+        `<details class="card" ${k === 'pl' ? 'open' : ''}><summary class="b">${n}</summary><ul class="li" style="margin-top:10px">${[
+          ...everyone().clubs.values(),
+        ]
+          .filter((c) => c.lg === k)
+          .map(
+            (c) =>
+              `<li class="row">${clubBadge(c, 'bdg m')}<b class="grow">${esc(c.name)}</b>${own[c.id] ? `<button class="btn sml" ${act('bdDel', c.id)} aria-label="Remove the ${esc(c.name)} picture">Remove</button>` : ''}${pick(c.id, own[c.id] ? 'Change' : 'Add')}</li>`,
+          )
+          .join('')}</ul></details>`,
+    )
+    .join('')}</div>`;
 }

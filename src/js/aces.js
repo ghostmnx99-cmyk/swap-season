@@ -1,7 +1,7 @@
 // Aces: one-off powers you win by meeting chapter targets. Most are played during a match, one per match.
 // Every live ace goes through the same model as a normal decision, so its effect shows up in your influence.
 import { YOU, squadOf } from './season.js';
-import { uplift, mor } from './career.js';
+import { uplift, mor, purse } from './career.js';
 import { TACTICS } from './team.js';
 
 const boost = (M, i, f, a, min, t) => M.mods.push({ i, f, a, t, end: M.min + min });
@@ -71,10 +71,10 @@ export const NOW = {
   },
   funds: {
     name: 'Board bonus',
-    text: '£12m goes into your transfer budget.',
+    text: 'The board add money to your transfer budget.',
     ok: (G) => G.bank !== null,
     use: (G) => {
-      G.bank = +(G.bank + 12).toFixed(1);
+      G.bank = +(G.bank + purse(G, 12)).toFixed(1);
     },
   },
   trip: {

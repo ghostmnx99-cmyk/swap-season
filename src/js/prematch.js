@@ -58,7 +58,7 @@ export function preMatch() {
   const prevMeet = G.fx.find(
     (x) => x.sc && x.ev && x.r < G.round && ((x.h === o && x.a === YOU) || (x.a === o && x.h === YOU)),
   );
-  return `<div class="stack nobar"><div class="slab ${big ? 'bigm' : ''}">${big ? `<p class="flag">${ic.star}${f.cup ? esc(`${cupName(cupOf(G, f))}, ${roundName(f).toLowerCase()}`) : esc(bigName(G, f))}</p>` : ''}${vsBar(f.h, f.a, 'v')}<div class="pad" style="padding-top:12px;padding-bottom:12px"><span class="muted">${f.cup ? `Before matchday ${f.r}` : `Matchday ${f.r}`} · ${date(f.d, { weekday: 'long', day: 'numeric', month: 'long' })} · ${esc(venue(G, f))}${f.ko ? ' · Extra time and penalties if level' : ''}</span></div></div>
+  return `<div class="stack nobar"><div class="slab ${big ? 'bigm' : ''}">${big ? `<p class="flag">${ic.star}${f.cup ? esc(`${cupName(cupOf(G, f))}, ${roundName(f).toLowerCase()}`) : esc(bigName(G, f))}</p>` : ''}${vsBar(f.h, f.a, 'v')}<div class="pad" style="padding-top:12px;padding-bottom:12px"><span class="muted">${f.cup === 'po' ? 'Play-offs' : f.cup ? `Before matchday ${f.r}` : `Matchday ${f.r}`} · ${date(f.d, { weekday: 'long', day: 'numeric', month: 'long' })} · ${esc(venue(G, f))}${f.agg ? ` · First leg: ${esc(cname(f.a))} ${f.agg[1]}–${f.agg[0]} ${esc(cname(f.h))}. Extra time and penalties if level on aggregate` : f.ko ? ' · Extra time and penalties if level' : ''}</span></div></div>
   <div class="tabs">${[
     ['scout', 'Game plan'],
     ['team', 'Your team'],

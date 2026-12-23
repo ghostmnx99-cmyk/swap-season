@@ -29,7 +29,8 @@ export function prepare(clubs, seed) {
     return { v, tac: c.tac || TACTICS };
   });
 }
-export function simMany(clubs, fx, n, seed, onProgress) {
+/** drop: how many go down. top: how many places count as a good season. */
+export function simMany(clubs, fx, n, seed, onProgress, { drop = 3, top = 4 } = {}) {
   const me = clubs.findIndex((c) => c.id === 'YOU');
   const N = clubs.length;
   const S = prepare(clubs, 'fixed');
@@ -116,8 +117,8 @@ export function simMany(clubs, fx, n, seed, onProgress) {
       return {
         id: c.id,
         title: s(0, 1),
-        top4: s(0, 4),
-        rel: s(17, 20),
+        top4: s(0, top),
+        rel: s(N - drop, N),
         pts: pts[i] / n,
         pos: m / n,
         dist: Array.from(pos[i], (v) => v / n),

@@ -2,26 +2,32 @@
 import { A, on, act, esc, render, cb, cname, nm2, date } from './ui.js';
 import { YOU, ord } from './season.js';
 import { N } from './matchday.js';
-import { PLAN, PHASE, comps, cupName, standing, phaseTable, roundName, rowWinner } from './cups.js';
+import { rows, PHASE, comps, cupName, standing, phaseTable, roundName, rowWinner } from './cups.js';
 
 const other = (f) => (f.h === YOU ? f.a : f.h);
 const scoreOf = (f, s) =>
-  `${f.sc[s]}–${f.sc[1 - s]}${f.pk ? ` (${f.pk[s]}–${f.pk[1 - s]} pens)` : f.et ? ' (extra time)' : ''}`;
+  `${f.sc[s]}–${f.sc[1 - s]}${f.agg ? ` (${f.sc[s] + f.agg[s]}–${f.sc[1 - s] + f.agg[1 - s]} agg)` : ''}${f.pk ? ` (${f.pk[s]}–${f.pk[1 - s]} pens)` : f.et ? ' (extra time)' : ''}`;
 /** Where you stand in each cup, on the season page. */
 export function cupCard(G) {
   const l = comps(G);
   if (!l.length) return '';
   return `<div class="card"><div class="hd"><h3>Cups</h3><button class="lnk" ${act('cups')}>All matches</button></div><ul class="li">${l
     .map((t) => {
-      const due = t.out === undefined && !t.win && PLAN[t.k][t.n];
-      return `<li><b>${cupName(t)}</b><br><span class="sm ${t.win === YOU ? 'good' : t.out !== undefined ? 'muted' : ''}">${esc(standing(G, t))}${due ? `, before matchday ${due[0]}` : ''}</span></li>`;
+      const due = t.out === undefined && !t.win && rows(t)[t.n];
+      return `<li><b>${cupName(t)}</b><br><span class="sm ${t.win === YOU ? 'good' : t.out !== undefined ? 'muted' : ''}">${esc(standing(G, t))}${due ? `, ${t.k === 'po' ? 'next' : `before matchday ${due[0]}`}` : ''}</span></li>`;
     })
     .join('')}</ul></div>`;
 }
-const tie = (x) => {
+/** agg: goals from the first leg, when there was one. */
+const tie = (x, agg) => {
+  const [p, q] = agg || [0, 0];
   const w = x.length > 2 ? rowWinner(x) : null;
   const n = (id) => `<span class="ell ${w && w !== id ? 'muted' : ''}">${nm2(id)}</span>`;
-  return `<li class="fx ${x.includes(YOU) ? 'you' : ''}"><span class="row h">${n(x[0])}${cb(x[0], 'bdg s')}</span><span class="sc num">${x.length > 2 ? `${x[2]}–${x[3]}` : 'v'}${x[4] !== undefined ? '<small>pens</small>' : ''}</span><span class="row">${cb(x[1], 'bdg s')}${n(x[1])}</span></li>`;
+  return `<li class="fx ${x.includes(YOU) ? 'you' : ''}"><span class="row h">${n(x[0])}${cb(x[0], 'bdg s')}</span><span class="sc num">${x.length > 2 ? `${x[2]}–${x[3]}` : 'v'}${agg ? `<small>${x[2] + p}–${x[3] + q} agg</small>` : x[4] !== undefined ? '<small>pens</small>' : ''}</span><span class="row">${cb(x[1], 'bdg s')}${n(x[1])}</span></li>`;
+};
+const legOf = (t, n, x) => {
+  const l = /second leg/.test(rows(t)[n][1]) && t.leg.find((q) => q[1] === x[0]);
+  return l && [l[3], l[2]];
 };
 function mine(G, t) {
   const l = G.cups.fx.filter((f) => f.cup === t.k);
@@ -54,11 +60,11 @@ export function cupsView(G) {
       const last = t.hist.length - 1;
       const phase = t.k === 'eu';
       const at = phase && t.tab[YOU]?.[0] ? phaseTable(t).findIndex((x) => x.id === YOU) + 1 : 0;
-      return `<section class="card stack"><div class="hd"><h2>${cupName(t)}</h2><b class="${t.win === YOU ? 'good' : 'muted'}">${esc(standing(G, t))}</b></div>${at && t.n < PHASE ? `<p>You are ${ord(at)} in the league phase.</p>` : ''}${mine(G, t)}${t.win && t.win !== YOU ? `<p>Won by <b>${esc(cname(t.win))}</b>.</p>` : ''}${phase ? `<details><summary class="b">League phase table</summary>${table(t)}</details>` : ''}${t.draw?.length ? `<details><summary class="b">${PLAN[t.k][t.n][1]}: the draw</summary><ul>${t.draw.map(tie).join('')}</ul></details>` : ''}${last >= 0 ? `<details><summary class="b">${PLAN[t.k][last][1]}: results</summary><ul>${t.hist[last].map(tie).join('')}</ul></details>` : ''}</section>`;
+      return `<section class="card stack"><div class="hd"><h2>${cupName(t)}</h2><b class="${t.win === YOU ? 'good' : 'muted'}">${esc(standing(G, t))}</b></div>${at && t.n < PHASE ? `<p>You are ${ord(at)} in the league phase.</p>` : ''}${mine(G, t)}${t.win && t.win !== YOU ? `<p>Won by <b>${esc(cname(t.win))}</b>.</p>` : ''}${phase ? `<details><summary class="b">League phase table</summary>${table(t)}</details>` : ''}${t.draw?.length ? `<details><summary class="b">${rows(t)[t.n][1]}: the draw</summary><ul>${t.draw.map((x) => tie(x)).join('')}</ul></details>` : ''}${last >= 0 ? `<details><summary class="b">${rows(t)[last][1]}: results</summary><ul>${t.hist[last].map((x) => tie(x, legOf(t, last, x))).join('')}</ul></details>` : ''}</section>`;
     })
     .join(
       '',
-    )}<p class="sm muted">Cup dates, the shorter European format, prize money and the strength of clubs from outside the league are the game’s own. Players of those clubs are invented.</p></div>`;
+    )}<p class="sm muted">The shorter European format, prize money and dates are the game’s own. A few cup opponents, from non-League and from smaller European leagues, have invented players.</p></div>`;
 }
 /** A finished shootout, kick by kick, for the match report. */
 export function shootList(f) {

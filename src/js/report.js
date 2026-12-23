@@ -48,7 +48,7 @@ export function report(f) {
       )
       .join('');
   const t = f.st;
-  return `<div class="slab">${vsBar(f.h, f.a, `${f.sc.join('–')}<small>${f.pk ? `${f.pk.join('–')} on penalties` : f.et ? 'After extra time' : 'FT'}</small>`)}${f.sc[0] + f.sc[1] ? `<div class="pad sm" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:10px 14px"><ul>${g(0)}</ul><ul style="text-align:right">${g(1)}</ul></div>` : ''}</div>
+  return `<div class="slab">${vsBar(f.h, f.a, `${f.sc.join('–')}<small>${f.pk ? `${f.pk.join('–')} on penalties` : f.et ? 'After extra time' : 'FT'}${f.agg ? `<br>${f.sc.map((x, k) => x + f.agg[k]).join('–')} on aggregate` : ''}</small>`)}${f.sc[0] + f.sc[1] ? `<div class="pad sm" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:10px 14px"><ul>${g(0)}</ul><ul style="text-align:right">${g(1)}</ul></div>` : ''}</div>
   ${f.so ? shootList(f) : ''}<div class="card" style="margin-top:14px"><h3>Match stats</h3>${cmp('Possession', ...t.poss, s, (x) => x + '%')}${cmp('Expected goals', ...t.xg, s, (x) => x.toFixed(2))}${cmp('Shots', ...t.sh, s)}${cmp('On target', ...t.sot, s)}${cmp('Corners', ...t.co, s)}${cmp('Fouls', ...t.fo, s)}${cmp('Yellow cards', ...t.yc, s)}${t.rc[0] + t.rc[1] ? cmp('Red cards', ...t.rc, s) : ''}</div>${
     f.sh || f.ev.some((e) => e[0] === 'goal' && e[6])
       ? `<div class="grid ${f.mo ? 'g2' : ''}" style="margin-top:14px"><div class="card"><h3>${f.sh ? 'Shot map' : 'Where the goals came from'}</h3>${shotsBox(f.i)}</div>${
@@ -78,7 +78,7 @@ export const revBox = (v) =>
 export function review(f, end) {
   const v = f.rev;
   const i = f.h === YOU ? 0 : 1;
-  const w = `${v.res === 'W' ? 'Won' : v.res === 'D' ? 'Drew' : 'Lost'} ${f.sc[i]}–${f.sc[1 - i]}${f.pk ? `, ${f.pk[i]}–${f.pk[1 - i]} on penalties` : f.et ? ' after extra time' : ''}`;
+  const w = `${v.res === 'W' ? 'Won' : v.res === 'D' ? 'Drew' : 'Lost'} ${f.sc[i]}–${f.sc[1 - i]}${f.pk ? `, ${f.pk[i]}–${f.pk[1 - i]} on penalties` : f.et ? ' after extra time' : ''}${f.agg ? `. ${f.win === YOU ? 'Through' : 'Out'}, ${f.sc[i] + f.agg[i]}–${f.sc[1 - i] + f.agg[1 - i]} on aggregate` : ''}`;
   return `<div class="stack nobar"><h1>${w}</h1>${end && A.G.temp ? missionResult(f) : ''}${end ? pressCard(A.G, f) : ''}${revBox(v)}${mgReview(f)}${report(f)}${end && !A.G.temp ? `<div class="bar"><span></span><button class="btn p" ${act('nextRound')}>Continue</button></div>` : ''}</div>`;
 }
 on({

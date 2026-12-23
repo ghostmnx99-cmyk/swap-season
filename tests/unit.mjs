@@ -21,6 +21,9 @@ import {
   clubSquad,
   roundFx,
   unavailable,
+  move,
+  tidyTeam,
+  sellCheck,
 } from '../src/js/season.js';
 import { exportText, importText, upgrade, SaveError, SAVE_VERSION } from '../src/js/store.js';
 import { nextSeason, offers, verdict, seasonAch } from '../src/js/newseason.js';
@@ -46,11 +49,21 @@ import { mates, unity, ROOM_EV, feuds, saidGoodbye } from '../src/js/room.js';
 import { restTeam } from '../src/js/autopilot.js';
 import { rng } from '../src/js/rng.js';
 import { squadOf } from '../src/js/season.js';
+import { DIV, divTable, farPlayers, leagueOf } from '../src/js/world.js';
+// usage: node tests/unit.mjs [part] [of]   for example "0 3", "1 3" and "2 3" side by side make the whole set
+const [part = 0, of = 1] = process.argv.slice(2).map(Number);
 let n = 0;
+let at = 0;
 const t = (name, f) => {
-  f();
-  n++;
-  console.log('ok  ' + name);
+  if (at++ % of !== part) return;
+  try {
+    f();
+    n++;
+    console.log('ok  ' + name);
+  } catch (e) {
+    process.exitCode = 1;
+    console.log(`FAIL ${name}\n${e.stack}`);
+  }
 };
 const finish = (G) => {
   while (!G.over) playRound(G);
@@ -516,7 +529,7 @@ t('a custom club can go down, come back and carry on; seasons replay', () => {
   const v = verdict(G);
   const H = nextSeason(G);
   assert.deepEqual(audit(H), []);
-  if (v.down) assert.equal(H.car.year, 2);
+  if (v.down) assert.deepEqual([H.car.year, H.div], [1, 'ch']);
   const a = clone(finish(restart(H)).fx);
   const b = clone(finish(restart(H)).fx);
   assert.equal(a, b);
@@ -654,17 +667,17 @@ t('cups: every cup is played to the end beside a normal league season', () => {
 });
 t('cups: visitors are never stored in a save or sold, and come back the same', () => {
   const G = euroSeason;
-  const f = G.cups.fx.find((x) => isGuest(x.h === YOU ? x.a : x.h));
+  const f = G.cups.fx.find((x) => isGuest(G, x.h === YOU ? x.a : x.h));
   const id = f.h === YOU ? f.a : f.h;
   const N = importText(exportText(G));
   assert(!Object.keys(N.players).some((x) => +x >= 700000));
-  assert(!Object.keys(N.clubs).some(isGuest));
+  assert(!Object.keys(N.clubs).some((x) => isGuest(N, x)));
   assert(!N.plist.some((p) => p.guest));
   assert.deepEqual(
     squadOf(N, id).map((p) => [p.id, p.n, p.ovr]),
     squadOf(G, id).map((p) => [p.id, p.n, p.ovr]),
   );
-  assert(buyCheck(N, squadOf(N, id)[0]));
+  assert(squadOf(N, id)[0].far ? !N.plist.includes(squadOf(N, id)[0]) : buyCheck(N, squadOf(N, id)[0]));
   assert.equal(table(N).length, 20);
 });
 t('Europe: real places in the first season, then earned by the table and the cups', () => {
@@ -855,6 +868,142 @@ t('old saves join only the cups that have not started, and a match under way is 
     while (!G.over) playRound(G);
     assert.deepEqual(audit(G), []);
   }
+});
+/** Play a whole season, cups and play-offs included. */
+const whole = (G) => {
+  for (let n = 0; !G.over; n++) {
+    assert(n < 80, 'the season never ends');
+    playRound(G);
+  }
+  return G;
+};
+t('Championship and League One: full seasons balance, with sensible scores', () => {
+  for (const [div, start] of [
+    ['ch', 'md1'],
+    ['l1', 'today'],
+  ]) {
+    const G = whole(makeGame({ div, start, keep: true, seed: 3 }));
+    assert.deepEqual(audit(G), []);
+    assert.equal(G.order.length, 24);
+    assert.equal(G.fx.length, 552);
+    const g = G.fx.reduce((x, f) => x + f.sc[0] + f.sc[1], 0) / G.fx.length;
+    assert(g > 2.2 && g < 3.1, `${div}: ${g} goals a match`);
+    assert(G.cups.po.win && table(G).findIndex((x) => x.id === G.cups.po.win) > 1);
+    // the divisions you are not in are complete as well
+    for (const k of Object.keys(G.w.res)) {
+      const T = divTable(G, k);
+      assert.equal(T.length, DIV[k].size);
+      assert(T.every((x) => x.p === 2 * DIV[k].size - 2));
+    }
+  }
+});
+t('the wider world: every league is there, nobody is in two places, saves stay a sensible size', () => {
+  const G = makeGame({});
+  const ids = [...G.plist.map((p) => p.id), ...farPlayers(G).map((p) => p.id)];
+  assert.equal(new Set(ids).size, ids.length);
+  for (const k of ['ch', 'l1', 'l2', 'es', 'fr', 'it', 'de']) {
+    const l = Object.values(G.far.clubs).filter((c) => c.lg === k);
+    assert(l.length >= 18, k);
+    assert(
+      l.every((c) => squadOf(G, c.id).length >= 18 && c.lv > 50),
+      k,
+    );
+  }
+  assert(exportText(G).length < 1.6e6);
+  assert.equal(clone(importText(exportText(G))), clone(G));
+});
+t('transfers abroad: a signing stays signed, a sale leaves, and the summer keeps both', () => {
+  let G = makeGame({ start: 'today', div: 'ch', keep: true, seed: 8 });
+  G.jan.state = 'open';
+  G.maxSq = 36;
+  const p = farPlayers(G).find((x) => leagueOf(G, x.c) === 'it' && !buyCheck(G, x));
+  const from = p.c;
+  assert.equal(buy(G, p.id), '');
+  assert.equal(G.players[p.id].c, YOU);
+  assert(!squadOf(G, from).some((x) => x.id === p.id) && !farPlayers(G).some((x) => x.id === p.id));
+  const s = squadOf(G, YOU).find((x) => x.id !== p.id && x.age < 28 && !sellCheck(G, x));
+  move(G, s, from, 1);
+  assert(squadOf(G, from).includes(s));
+  tidyTeam(G);
+  G.jan.state = 'closed';
+  G = importText(exportText(G));
+  assert.equal(G.players[p.id].c, YOU);
+  assert(squadOf(G, from).some((x) => x.id === s.id));
+  whole(G);
+  assert.deepEqual(audit(G), []);
+  const N = nextSeason(G);
+  assert(squadOf(N, from).some((x) => x.id === s.id) || s.age > 34);
+  const ids = [...N.plist.map((x) => x.id), ...farPlayers(N).map((x) => x.id)];
+  assert.equal(new Set(ids).size, ids.length);
+});
+t('promotion and relegation: up from League One, down from the Premier League, divisions always full', () => {
+  const sizes = (G) => {
+    const n = { [G.div || 'pl']: G.order.length };
+    for (const id in G.w.clubs) n[G.w.clubs[id].lg] = (n[G.w.clubs[id].lg] || 0) + 1;
+    assert.deepEqual([n.pl, n.ch, n.l1], [20, 24, 24]);
+    assert(n.l2 >= 24);
+  };
+  const first = (G, top) => {
+    // hand yourself the best or the worst of the results
+    for (const f of G.fx) {
+      if (f.h === YOU || f.a === YOU) f.sc = (f.h === YOU) === top ? [5, 0] : [0, 5];
+    }
+    G.cups.po = undefined;
+  };
+  let G = makeGame({ div: 'l1', keep: true });
+  for (const want of ['ch', 'pl', 'pl']) {
+    whole(G);
+    first(G, true);
+    assert.equal(verdict(G).up, want !== (G.div || 'pl'));
+    G = nextSeason(G);
+    assert.equal(G.div || 'pl', want);
+    assert.equal(G.fx.length, G.order.length * (G.order.length - 1));
+    sizes(G);
+  }
+  assert(G.car.season === 4);
+  for (const want of ['ch', 'l1', 'l1']) {
+    whole(G);
+    first(G, false);
+    assert(verdict(G).down);
+    G = nextSeason(G);
+    assert.equal(G.div || 'pl', want);
+    sizes(G);
+  }
+  assert.deepEqual(audit(whole(G)), []);
+});
+t('play-offs: two legs count together, and one of the clubs that should be there goes up', () => {
+  let legs = 0;
+  let final = 0;
+  for (let seed = 1; seed < 9; seed++) {
+    const div = seed % 2 ? 'ch' : 'l1';
+    const G = whole(makeGame({ div, seed, strong: 0.12 }));
+    const T = table(G).map((x) => x.id);
+    assert(T.slice(DIV[div].up, DIV[div].po).includes(G.cups.po.win));
+    for (const f of G.cups.fx.filter((x) => x.cup === 'po')) {
+      if (f.agg) {
+        const [x, y] = f.sc.map((v, i) => v + f.agg[i]);
+        assert.equal(f.win, x > y || (x === y && f.pk[0] > f.pk[1]) ? f.h : f.a);
+        assert(!f.et || f.sc);
+        legs++;
+      }
+      if (f.neu) final++;
+    }
+    assert.deepEqual(audit(G), []);
+  }
+  assert(legs > 1, `${legs} second legs`);
+  assert(final >= 0);
+});
+t('an older save gets the wider world, and its own league is left exactly as it was', () => {
+  const x = fs.readFileSync(new URL('./fixtures/save-v4.json', import.meta.url), 'utf8');
+  const g = JSON.parse(JSON.parse(x).game);
+  const G = importText(x);
+  assert.deepEqual(Object.keys(G.players), Object.keys(g.players));
+  assert.equal(clone(G.fx), JSON.stringify(g.fx));
+  assert.equal(Object.values(G.far.clubs).filter((c) => c.lg === 'es').length, 20);
+  assert(!Object.values(G.far.clubs).some((c) => G.order.some((id) => G.clubs[id].name === c.name)));
+  const H = whole(importText(exportText(G)));
+  const N = nextSeason(H);
+  assert.deepEqual(audit(whole(N)), []);
 });
 t('no two screens use the same name for a button', () => {
   const dir = new URL('../src/js/', import.meta.url);

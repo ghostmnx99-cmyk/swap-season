@@ -14,20 +14,33 @@ import {
   snap,
   hydrate,
   style,
-  clubSquad,
+  firstBank,
 } from './season.js';
-import { GROUP, MIN, counts, teamRating, bestFormation, autoPick, pickBench } from './team.js';
-import { clamp, pick, potential, worth, uplift, GOALS, seasonName, setGoal, mail, cash } from './career.js';
+import {
+  OFF,
+  DIV,
+  PLAYABLE,
+  LEAGUES,
+  divOf,
+  divKey,
+  lastMd,
+  finalRanks,
+  strengthOf,
+  older,
+  pack,
+  bare,
+  farPlayers,
+  squash,
+  playDivs,
+} from './world.js';
+import { LOWS } from './guests.js';
+import { GROUP, MIN, counts, bestFormation, autoPick, pickBench } from './team.js';
+import { clamp, pick, potential, worth, uplift, goalText, seasonName, setGoal, mail, cash } from './career.js';
 import { give } from './achievements.js';
 import { europeNext, startCups, NAME } from './cups.js';
 import { level } from './clubhouse.js';
 
 // --- a new season ----------------------------------------------------------------
-const POOL = [
-  { id: 'WHU', name: 'West Ham United', c1: '#7a263a', c2: '#1bb1e7', std: 'London Stadium' },
-  { id: 'BUR', name: 'Burnley', c1: '#6c1d45', c2: '#99d6ea', std: 'Turf Moor' },
-  { id: 'WOL', name: 'Wolverhampton Wanderers', c1: '#fdb913', c2: '#231f20', std: 'Molineux' },
-];
 const FN =
   'Alfie Ben Callum Dan Ellis Finley George Harvey Isaac Jamie Kieran Leo Mason Noah Oscar Reece Sam Theo Tyler Zach Luca Mateo Hugo Emil Jonas Nico Rafael Tiago Yann Idris Kofi Malik Tomas Viktor Andre Elias'.split(
     ' ',
@@ -39,18 +52,7 @@ const LN =
 export function makePlayer(G, pos, ovr, age, r, pot) {
   const id = (G.nid = (G.nid || 900000) + 1);
   const f = `${pick(r, FN)} ${pick(r, LN)}`;
-  const off = {
-    GK: [-50, -22, -34],
-    CB: [-26, -11, 2],
-    RB: [-10, -4, -1],
-    LB: [-10, -4, -1],
-    DM: [-12, 1, -1],
-    CM: [-5, 2, -9],
-    AM: [0, 1, -24],
-    RW: [1, -3, -26],
-    LW: [1, -3, -26],
-    ST: [2, -9, -34],
-  }[pos];
+  const off = OFF[pos];
   const n = (k) => clamp(Math.round(ovr + off[k] + r() * 4 - 2), 6, 95);
   const p = {
     id,
@@ -101,31 +103,46 @@ const NEED = [
   'DM',
   'LW',
 ];
-/** Clubs that would hire you, best first. */
+/** Clubs that would hire you, best first. They can come from any of the three divisions you can play in. */
 export function offers(G, sacked) {
   const c = G.car;
   const T = table(G);
   const me = T.find((t) => t.id === YOU);
   const over = c.exp - me.pos;
   const r = rng(hash(G.seed, 'jobs'));
-  const lv = G.order
-    .filter((id) => id !== YOU && T.find((t) => t.id === id).pos < 18)
-    .map((id) => [id, teamRating(squadOf(G, id), G.clubs[id].formation)])
+  const { rank } = finalRanks(G);
+  const lv = PLAYABLE.flatMap((k) => rank[k].slice(0, k === divKey(G) || k === 'l1' ? -DIV[k].drop : undefined))
+    .filter((id) => id !== YOU)
+    .map((id) => [id, strengthOf(G, id)])
     .sort((a, b) => b[1] - a[1]);
-  const at = clamp(c.exp - 1 - Math.round(over * 0.8) + (sacked ? 5 : 0), 0, lv.length - 1);
+  const mine = lv.filter((x) => x[1] > strengthOf(G, YOU)).length;
+  const at = clamp(mine - Math.round(over * 0.8) + (sacked ? 6 : 0), 0, lv.length - 1);
   return lv
-    .map((x, i) => [x[0], Math.abs(i - at) + r() * 3])
+    .map((x, i) => [x[0], Math.abs(i - at) + r() * 4])
     .sort((a, b) => a[1] - b[1])
     .slice(0, 3)
     .map((x) => x[0]);
 }
+/** Prize money: a place in the Premier League is worth far more than one in League One. */
+const PRIZE = {
+  pl: (pos) => Math.max(8, 95 - pos * 4),
+  ch: (pos) => 9 - pos * 0.25,
+  l1: (pos) => 2 - pos * 0.05,
+};
+/** What moving division does to the money: promotion, or a parachute payment. */
+const MOVE = { pl: { up: 0, down: 30 }, ch: { up: 60, down: 2 }, l1: { up: 6, down: 0 } };
 export function verdict(G) {
   const c = G.car;
+  const d = divOf(G);
+  const k = divKey(G);
   const pos = table(G).find((t) => t.id === YOU).pos;
-  const down = pos >= 18;
-  const met = pos <= c.goal;
+  const down = pos > d.size - d.drop;
+  const up = pos <= d.up || G.cups?.po?.win === YOU;
+  const met = up || pos <= c.goal;
   const sacked = !!G.take && !met && c.board < (down ? 40 : 30);
-  return { pos, down, met, sacked, prize: Math.max(8, 95 - pos * 4) + (met ? 15 : 0) };
+  const prize = +(PRIZE[k](pos) + (met ? 15 * d.cash : 0)).toFixed(1);
+  const extra = up ? MOVE[k].up : down ? MOVE[k].down : 0;
+  return { pos, down, up, met, sacked, prize, extra, to: up ? d.above : down ? d.below : k };
 }
 export function seasonAch(G) {
   const c = G.car;
@@ -135,21 +152,83 @@ export function seasonAch(G) {
   const g = (k) => give(G, k, out);
   if (c.closed) return [];
   c.closed = true;
-  if (me.pos <= c.goal) g('obj');
-  if (me.pos <= 7) g('euro');
+  const v = verdict(G);
+  const top = divKey(G) === 'pl';
+  if (v.met) g('obj');
+  if (top && me.pos <= 7) g('euro');
   if (me.pos === 1) {
-    g('champ');
-    if (c.hist.some((h) => h.pos === 1)) g('dyn');
+    g(top ? 'champ' : 'efl');
+    if (top && c.hist.some((h) => h.pos === 1 && (h.div || 'pl') === 'pl')) g('dyn');
   }
-  if (me.p === 38 && !me.l) g('inv');
+  if (v.up) {
+    g('promo');
+    if (G.cups?.po?.win === YOU) g('wemb');
+    // all the way up with the same club
+    if (divKey(G) === 'ch' && c.hist.some((h) => h.div === 'l1' && h.club === G.clubs[YOU].name)) g('climb');
+  }
+  if (me.p === lastMd(G) && !me.l) g('inv');
   if (me.pts >= 100) g('hund');
-  if (me.pos < 18 && (G.pos[YOU] || []).slice(19).some((p) => p === 20)) g('escape');
+  if (!v.down && (G.pos[YOU] || []).slice(G.order.length - 1).some((p) => p === G.order.length)) g('escape');
   if (c.hist.length >= 4) g('vet');
   return out;
+}
+const the = (k) => (k === 'pl' || k === 'ch' ? `the ${LEAGUES[k]}` : LEAGUES[k]);
+/** Who plays where next season, best first in each division. */
+function reshuffle(G, { rank, up }, pit) {
+  const down = {};
+  for (const k of PLAYABLE) down[k] = rank[k].slice(-DIV[k].drop);
+  if (pit) {
+    down.l1 = down.l1.filter((id) => id !== YOU);
+    up.l2 = up.l2.slice(0, down.l1.length);
+  }
+  const stay = (k) => rank[k].filter((id) => !up[k]?.includes(id) && !down[k]?.includes(id));
+  return {
+    pl: [...stay('pl'), ...up.ch],
+    ch: [...down.pl, ...stay('ch'), ...up.l1],
+    l1: [...down.ch, ...stay('l1'), ...up.l2],
+    l2: [...down.l1, ...stay('l2')],
+  };
+}
+/** Keep every division at its full size when a club has joined from outside, or one is missing. */
+function fitSizes(place, info, who) {
+  for (const [i, k] of PLAYABLE.entries()) {
+    const l = place[k];
+    const next = place[[...PLAYABLE, 'l2'][i + 1]];
+    while (l.length > DIV[k].size) {
+      let j = l.length - 1;
+      while (l[j] === YOU || info[l[j]].fresh) j--;
+      next.unshift(...l.splice(j, 1));
+    }
+    while (l.length < DIV[k].size && next.length) l.push(next.shift());
+  }
+  // League Two is topped up from the clubs below it
+  for (const c of LOWS) {
+    if (place.l2.length >= 24) break;
+    if (info[c.id]) continue;
+    info[c.id] = { id: c.id, name: c.name, c1: c.c1, c2: c.c2 };
+    who[c.id] = [];
+    place.l2.push(c.id);
+  }
+}
+const YOUTH = { pl: 59, ch: 54, l1: 50, l2: 48 };
+/** Keep a club outside your league at a sensible size as its players get older. */
+function stock(G, l, lg, r) {
+  const lv = l.length > 10 ? l.reduce((t, p) => t + p.ovr, 0) / l.length : 60;
+  const n = (pos) => l.filter((p) => p.pos[0] === pos).length;
+  for (const pos of NEED) {
+    if (l.length >= 22) break;
+    if (n(pos) < NEED.filter((x) => x === pos).length) {
+      l.push(makePlayer(G, pos, Math.round(lv + r() * 4 - 2), 20 + r.int(10), r));
+    }
+  }
+  while (n('GK') < 2) l.push(makePlayer(G, 'GK', Math.round(lv - 3), 20 + r.int(10), r));
+  if (l.length < 26) l.push(makePlayer(G, pick(r, NEED), Math.round((YOUTH[lg] || 59) + r() * 8), 17 + r.int(2), r));
+  return l.sort((a, b) => b.ovr - a.ovr).slice(0, 36);
 }
 /** Move on to the next season, optionally taking another club's job. Returns a new game state. */
 export function nextSeason(G0, job) {
   const v = verdict(G0);
+  const div0 = divKey(G0);
   const S = summary(G0);
   const T = S.T;
   const G = hydrate(JSON.parse(JSON.stringify({ ...G0, init: null, wi: null, live: null })));
@@ -172,6 +251,8 @@ export function nextSeason(G0, job) {
     club: G.clubs[YOU].name,
     badge: { orig: G.clubs[YOU].orig, badge: G.clubs[YOU].badge, c1: G.clubs[YOU].c1, c2: G.clubs[YOU].c2 },
     pos: v.pos,
+    ...(div0 === 'pl' ? {} : { div: div0 }),
+    ...(v.up ? { up: 1 } : {}),
     pts: T.find((t) => t.id === YOU).pts,
     met: v.met,
     cups: (c.cupsWon || []).filter((x) => x.s === c.season).map((x) => NAME[x.k]),
@@ -180,7 +261,9 @@ export function nextSeason(G0, job) {
     bootN: S.A.boot ? G.players[S.A.boot].s.g : 0,
     poty: nm(S.A.player),
   });
-  const oneYear = v.down && !job ? 2 : 1;
+  // League Two is not played: a club that goes down there comes straight back a year later
+  const pit = v.down && !job && div0 === 'l1';
+  const oneYear = pit ? 2 : 1;
   // 1. everyone gets older; AI players develop, veterans retire
   const mins = new Map(G.plist.map((p) => [p.id, p.s.min]));
   for (const p of G.plist) {
@@ -194,96 +277,148 @@ export function nextSeason(G0, job) {
     if (d) uplift(p, d);
     else p.val = worth(p);
     p.dev = 0;
-    if ((p.age >= 36 && r() < (p.age - 34) * 0.24) || p.age >= 41 || (p.age > 33 && p.ovr < 66)) {
+    if ((p.age >= 36 && r() < (p.age - 34) * 0.24) || p.age >= 41 || (p.age > 33 && p.ovr < divOf(G0).old)) {
       if (p.c === YOU) notes.push(`${p.n} has retired.`);
       delete G.players[p.id];
     }
   }
   hydrate(G);
-  // 2. relegation and promotion
-  const down = T.slice(17)
-    .map((t) => t.id)
-    .filter((id) => id !== YOU || job);
-  const pool =
-    c.pool ||
-    (G.gone && !G.take
-      ? [{ id: G.gone.id, name: G.gone.name, c1: G.gone.c1, c2: G.gone.c2, std: G.gone.std, mgr: G.gone.mgr }]
-      : []
-    ).concat(POOL);
-  if (c.season === 1) for (const p of G.plist) if (p.c === GONE) p.xo = p.c0;
-  const ups = pool
-    .slice()
-    .sort(() => r() - 0.5)
-    .slice(0, down.length);
+  for (const p of G.far.list) {
+    if (Object.hasOwn(G.players, p.id)) continue;
+    if (!older(p, oneYear, r, 0.7, DIV[G.far.clubs[p.c].lg]?.old || (G.far.clubs[p.c].lg === 'l2' ? 53 : 62))) p.c = '';
+    else p.val = worth(p);
+  }
+  hydrate(G);
+  // 2. relegation and promotion, in every division at once
+  const ranks = finalRanks(G0);
+  const place = reshuffle(G0, ranks, pit);
+  const info = {};
+  for (const id of G0.order) info[id] = { ...G.clubs[id] };
+  for (const id in G.far.clubs) info[id] = { ...G.w.clubs[id], id };
+  // clubs that left the league in an earlier version of the game, or gave you their place, are still around
+  const home = (p) => p.xo || p.c0;
+  const lost = new Set(G.plist.filter((p) => p.c === GONE).map(home));
+  for (const x of [...(c.pool || []), G.gone].filter(Boolean)) {
+    if (!lost.has(x.id) || info[x.id]) continue;
+    info[x.id] = { ...x };
+    const k = DIV[div0].below;
+    place[k].splice(DIV[div0].drop, 0, x.id);
+  }
+  // every player and the club he belongs to
+  const who = {};
+  for (const id in info) who[id] = [];
+  for (const p of [...G.plist, ...farPlayers(G)]) who[p.c === GONE ? home(p) : p.c]?.push(p);
+  fitSizes(place, info, who);
+  const name = (id) => info[id].name;
+  // clubs that go down lose their best players, and the clubs that replace them do much of the buying
+  for (const [k, n] of [
+    ['pl', 5],
+    ['ch', 4],
+    ['l1', 3],
+  ]) {
+    const down = ranks.rank[k].slice(-DIV[k].drop).filter((id) => !place[k].includes(id));
+    const up = ranks.up[DIV[k].below].filter((id) => place[k].includes(id) && id !== YOU && id !== job);
+    if (!up.length) continue;
+    let q = 0;
+    for (const id of down) {
+      if (id === YOU || id === job) continue;
+      const best = who[id].filter((p) => p.pos[0] !== 'GK').sort((a, b) => b.ovr - a.ovr);
+      for (const p of best.slice(0, Math.min(n, who[id].length - 18))) {
+        const to = up[q++ % up.length];
+        who[id].splice(who[id].indexOf(p), 1);
+        who[to].push(p);
+        p.c = to;
+      }
+    }
+  }
   const old = G.clubs[YOU];
   let backId = null;
   if (job) {
     backId = old.orig || 'MY' + c.season;
-    const N = { ...old, id: backId, you: false, adj: 0, tac: style(backId), mgr: 'New manager' };
-    delete N.xi;
-    delete N.bench;
-    delete N.orig;
-    G.clubs[backId] = N;
-    for (const p of G.plist) if (p.c === YOU) p.c = backId;
-    G.order = G.order.map((x) => (x === YOU ? backId : x));
-    const J = G.clubs[job];
-    delete G.clubs[job];
-    G.clubs[YOU] = {
-      ...J,
-      id: YOU,
-      you: true,
-      orig: J.badge ? undefined : job,
-      mgr: old.mgr,
-      tac: { ...old.tac },
-      roles: {},
-      formation: bestFormation(clubSquad(G, job)),
-      xi: Array(11).fill(null),
-      bench: [],
-      cap: null,
-      pen: null,
-    };
-    for (const p of G.plist) if (p.c === job) p.c = YOU;
-    G.order = G.order.map((x) => (x === job ? YOU : x));
+    const J = info[job];
+    notes.push(`You leave ${old.name} to take over at ${J.name}.`);
+    info[backId] = { ...old, id: backId, you: false, adj: 0, mgr: 'New manager' };
+    info[YOU] = { ...J, id: YOU, orig: J.badge ? undefined : job };
+    who[backId] = who[YOU];
+    who[YOU] = who[job];
+    delete who[job];
+    delete info[job];
+    for (const k in place) place[k] = place[k].map((x) => (x === YOU ? backId : x === job ? YOU : x));
     G.take = true;
     G.maxSq = 36;
-    notes.push(`You leave ${old.name} to take over at ${J.name}.`);
   }
-  const gone = down.map((id) => (id === YOU ? backId : id)).filter(Boolean);
-  hydrate(G);
-  dirty(G);
-  for (const id of gone) {
-    const k = G.clubs[id];
-    pool.push({ id, name: k.name, c1: k.c1, c2: k.c2, std: k.std, mgr: k.mgr, badge: k.badge });
-    for (const p of G.plist) {
-      if (p.c === id) {
-        p.c = GONE;
-        p.xo = id;
-      }
-    }
-    delete G.clubs[id];
-  }
-  c.pool = pool.filter((x) => !ups.includes(x));
-  for (const u of ups) {
-    G.clubs[u.id] = {
-      id: u.id,
-      name: u.name,
-      short: u.id,
-      c1: u.c1,
-      c2: u.c2,
-      std: u.std,
-      badge: u.badge,
-      mgr: u.mgr && !/^Vacant/.test(u.mgr) ? u.mgr : 'New manager',
-      adj: 0,
-      tac: style(u.id),
-      formation: '4-3-3',
+  const div = PLAYABLE.find((k) => place[k].includes(YOU));
+  const was = new Set(G0.order.map((id) => (job ? (id === YOU ? backId : id === job ? YOU : id) : id)));
+  const isNew = place[div].filter((id) => id !== YOU && (div !== div0 || !was.has(id)));
+  const cameUp = isNew.filter((id) => ranks.rank[DIV[div].below]?.includes(id === backId ? YOU : id));
+  const cameDown = isNew.filter(
+    (id) => DIV[div].above && ranks.rank[DIV[div].above].includes(id === backId ? YOU : id),
+  );
+  // your league gets full clubs and players, everyone else goes back into the world outside
+  const clubs = {};
+  for (const id of place[div]) {
+    const k = info[id];
+    clubs[id] = {
+      id,
+      name: k.name,
+      short: k.short || id,
+      c1: k.c1,
+      c2: k.c2,
+      std: k.std || `${k.name}’s ground`,
+      ...(k.badge ? { badge: k.badge } : {}),
+      ...(k.cap ? { cap: k.cap } : {}),
+      mgr: k.mgr && !/^(Vacant|their manager)/.test(k.mgr) ? k.mgr : 'New manager',
+      adj: G0.order.includes(id) && div === div0 ? k.adj : 0,
+      tac: k.tac && was.has(id) ? k.tac : style(id),
+      formation: k.formation || '4-3-3',
     };
-    for (const p of G.plist) if (p.c === GONE && p.xo === u.id) p.c = u.id;
   }
-  const slot = gone.slice();
-  G.order = G.order.map((x) => {
-    const k = slot.indexOf(x);
-    return k >= 0 ? ups[k].id : x;
-  });
+  clubs[YOU] = job
+    ? {
+        ...clubs[YOU],
+        you: true,
+        orig: info[YOU].orig,
+        mgr: old.mgr,
+        tac: { ...old.tac },
+        roles: {},
+        formation: bestFormation(who[YOU]),
+        xi: Array(11).fill(null),
+        bench: [],
+        cap: null,
+        pen: null,
+        adj: 0,
+      }
+    : { ...old };
+  const people = {};
+  for (const id of place[div]) {
+    for (const p of who[id]) {
+      delete p.far;
+      delete p.xo;
+      p.c = p.cs = id;
+      people[p.id] = p;
+    }
+  }
+  const w = { nats: G.w.nats, clubs: {}, sq: {}, res: {} };
+  const tier = Object.fromEntries(Object.entries(place).flatMap(([k, l]) => l.map((id) => [id, k])));
+  for (const id in info) {
+    if (clubs[id] || !who[id]) continue;
+    const lg = tier[id] || info[id].lg;
+    if (!lg) continue;
+    w.clubs[id] = bare({ ...info[id], id }, lg);
+    w.sq[id] = stock(G, who[id], lg, r)
+      .sort((a, b) => b.ovr - a.ovr)
+      .map((p) => pack(p, w.nats))
+      .join('\n');
+  }
+  const order = place[div].slice();
+  // last season's calendar for each division, kept as a pattern for the next one
+  const plan = { ...G0.w.res, [div0]: squash(G0.fx, G0.order, [], 0, 0) };
+  G.w = w;
+  if (div === 'pl') delete G.div;
+  else G.div = div;
+  G.clubs = clubs;
+  G.players = people;
+  G.order = order;
   hydrate(G);
   dirty(G);
   for (const id of G.order) {
@@ -291,7 +426,6 @@ export function nextSeason(G0, job) {
     k.adj = +(id === YOU ? (job || G.take ? (k.adj - (G.lift || 0)) * 0.5 : 0) + (G.lift || 0) : k.adj * 0.5).toFixed(
       2,
     );
-    if (/^Vacant/.test(k.mgr)) k.mgr = 'New manager';
   }
   // 3. fill gaps: promoted squads, youth players, and any club short of players
   const add = (id, pos, ovr, age, pot) => {
@@ -309,7 +443,7 @@ export function nextSeason(G0, job) {
             .sort((a, b) => b - a)
             .slice(0, 14)
             .reduce((a, b) => a + b, 0) / 14
-        : 72.5;
+        : DIV[div].lv;
     if (sq.length < 20) {
       for (const pos of NEED) {
         if (sq.length >= 22) break;
@@ -329,12 +463,19 @@ export function nextSeason(G0, job) {
     }
     if (id !== YOU) {
       for (let q = sq.length < 24 ? 3 : sq.length < 28 ? 2 : 1; q > 0; q--) {
-        sq.push(add(id, pick(r, NEED), 59 + r() * 8, 17 + r.int(2)));
+        sq.push(add(id, pick(r, NEED), DIV[div].youth + r() * 8, 17 + r.int(2)));
       }
     }
     if (id === YOU) {
       for (let q = 0; q < 2 && sq.length < G.maxSq; q++) {
-        const p = add(id, pick(r, NEED), 58 + r() * 8 + level(G, 'sct') * 0.8, 17, 76 + r.int(15) + level(G, 'sct'));
+        const y = DIV[div].youth;
+        const p = add(
+          id,
+          pick(r, NEED),
+          y - 1 + r() * 8 + level(G, 'sct') * 0.8,
+          17,
+          y + 17 + r.int(15) + level(G, 'sct'),
+        );
         sq.push(p);
         notes.push(`${p.f} (${p.pos[0]}, 17) joins from your academy.`);
       }
@@ -354,12 +495,36 @@ export function nextSeason(G0, job) {
   hydrate(G);
   dirty(G);
   // 4. fixtures: the same valid schedule with clubs shuffled, moved on a year
-  const ids = G.order.slice().sort(() => r() - 0.5);
-  const o0 = G0.order;
-  const m = Object.fromEntries(o0.map((x, i) => [x, ids[i]]));
+  const mixed = (l) => l.slice().sort(() => r() - 0.5);
   const sh = (d, n) =>
     new Date(Date.parse(d.slice(0, 10) + 'T12:00:00Z') + 364 * n * 864e5).toISOString().slice(0, 10) + d.slice(10);
-  G.fx = G0.fx.map((f) => ({ i: f.i, r: f.r, d: sh(f.d, oneYear), h: m[f.h], a: m[f.a] }));
+  if (div === div0) {
+    const ids = mixed(G.order);
+    const m = Object.fromEntries(G0.order.map((x, i) => [x, ids[i]]));
+    G.fx = G0.fx.map((f) => ({ i: f.i, r: f.r, d: sh(f.d, oneYear), h: m[f.h], a: m[f.a] }));
+  } else {
+    const ids = mixed(G.order);
+    const q = plan[div];
+    G.fx = q.m.flatMap((day, i) =>
+      day.match(/..../g).map((x) => ({
+        r: i + 1,
+        d: sh(q.d[i], oneYear) + 'T15:00',
+        h: ids[x.charCodeAt(0) - 65],
+        a: ids[x.charCodeAt(1) - 65],
+      })),
+    );
+    G.fx = G.fx.map((f, i) => ({ i, ...f }));
+  }
+  for (const k of PLAYABLE) {
+    if (k === div) continue;
+    const q = plan[k];
+    G.w.res[k] = {
+      ids: mixed(place[k]),
+      d: q.d.map((d) => sh(d, oneYear)),
+      m: q.m.map((day) => day.replace(/(..)../g, '$1--')),
+      real: 0,
+    };
+  }
   c.win = c.win.map((d) => sh(d, oneYear));
   c.season++;
   c.year += oneYear;
@@ -371,8 +536,10 @@ export function nextSeason(G0, job) {
   G.moves = [];
   G.pos = {};
   G.seed = hash(G.seed, 'next') % 1e9;
+  playDivs(G);
   G.jan = { state: 'summer', done: [] };
   G.gone = G.gone || null;
+  c.pool = [];
   c.closed = false;
   c.prom = [];
   c.last = [];
@@ -391,9 +558,10 @@ export function nextSeason(G0, job) {
   }
   if (G.bank !== null) {
     G.bank = job
-      ? Math.round(clamp((teamRating(squadOf(G, YOU), '4-3-3') - 74) * 9 + 20, 15, 160))
-      : +(Math.max(0, G.bank) * 0.5 + v.prize).toFixed(1);
+      ? +(firstBank(G) + 8 * DIV[div].cash).toFixed(1)
+      : +(Math.max(0, G.bank) * 0.5 + v.prize + v.extra).toFixed(1);
   }
+  if (v.up && !job) notes.unshift(`${G.clubs[YOU].name} are up. Welcome to ${the(div)}.`);
   if (v.down && !job) {
     const l = squadOf(G, YOU)
       .slice()
@@ -403,14 +571,20 @@ export function nextSeason(G0, job) {
       if (squadOf(G, YOU).length > 18) {
         const to = pick(
           r,
-          G.order.filter((x) => x !== YOU && squadOf(G, x).length < 34),
+          (pit ? G.order : Object.keys(G.far.clubs).filter((x) => G.far.clubs[x].lg === div0)).filter(
+            (x) => x !== YOU && squadOf(G, x).length < 36,
+          ),
         );
         cash(G, +(p.val * 0.8).toFixed(1));
         move(G, p, to, p.val * 0.8);
         notes.push(`${p.n} left for ${G.clubs[to].name} after relegation.`);
       }
     }
-    notes.unshift(`${G.clubs[YOU].name} spent a year in the Championship and won promotion straight back.`);
+    notes.unshift(
+      pit
+        ? `${G.clubs[YOU].name} spent a year in League Two and won promotion straight back.`
+        : `${G.clubs[YOU].name} start again in ${the(div)}.`,
+    );
   }
   for (const id of G.order) G.clubs[id].formation = id === YOU ? G.clubs[YOU].formation : bestFormation(squadOf(G, id));
   for (let k = 0; k < 4; k++) aiWindow(G, 'sum' + k, 3);
@@ -433,12 +607,15 @@ export function nextSeason(G0, job) {
   G.label = '';
   G.news = notes
     .map((t) => ({ r: 1, t }))
-    .concat({ r: 1, t: `Up from the Championship: ${ups.map((u) => u.name).join(', ')}.` });
+    .concat(
+      cameUp.length ? { r: 1, t: `Up from ${the(DIV[div].below)}: ${cameUp.map(name).join(', ')}.` } : [],
+      cameDown.length ? { r: 1, t: `Down from ${the(DIV[div].above)}: ${cameDown.map(name).join(', ')}.` } : [],
+    );
   setGoal(G);
   mail(G, 'board', {
     from: 'The board',
     subj: `Your target for ${seasonName(G)}`,
-    text: `${GOALS[c.goal]}. ${G.bank !== null ? `You have £${G.bank}m to spend. ` : ''}The summer window is open until 1 September.`,
+    text: `${goalText(G)}. ${G.bank !== null ? `You have £${G.bank}m to spend. ` : ''}The summer window is open until 1 September.`,
   });
   G.ch = { now: null, hist: G.ch?.hist || [], aces: G.ch?.aces || [], offer: null };
   openChapter(G);

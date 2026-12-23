@@ -1,6 +1,6 @@
 // Matches your assistant plays for you. You give the orders, and he follows them until something needs you.
 import { YOU, buildMatch, playRound, squadOf, table, unavailable, lineup, tidyTeam } from './season.js';
-import { dueCup, PLAN } from './cups.js';
+import { dueCup, PLANS } from './cups.js';
 import { autoPick, pickBench } from './team.js';
 import { advise } from './control.js';
 import { isBig } from './chapters.js';
@@ -32,7 +32,7 @@ export function restTeam(G) {
 /** Play one matchday under an order. Your own team sheet and plan are put back afterwards. */
 export function autoRound(G, order = 'steady') {
   const T = G.clubs[YOU];
-  const f = myMatch(G, G.round);
+  const f = myMatch(G, G.round) || dueCup(G); // after the last matchday only play-offs are left
   const keep = { xi: T.xi, bench: T.bench, tac: T.tac };
   if (!f.sc && SCORE[order]) {
     const ok = squadOf(G, YOU).filter((p) => !unavailable(p, G.round));
@@ -99,9 +99,9 @@ export function reasonsToStop(G, r) {
     o.push('mail');
   }
   const f = myMatch(G, r);
-  const s = f.h === YOU ? 0 : 1;
+  const s = f?.h === YOU ? 0 : 1;
   const xi = new Set(G.clubs[YOU].xi);
-  if (f.ev?.some((e) => e[0] === 'inj' && e[2] === s && xi.has(e[3]) && G.players[e[3]].hurt >= r + 4)) {
+  if (f?.ev?.some((e) => e[0] === 'inj' && e[2] === s && xi.has(e[3]) && G.players[e[3]].hurt >= r + 4)) {
     o.push('injury');
   }
   // a run without a win is worth a word every third match, not every week
@@ -110,7 +110,7 @@ export function reasonsToStop(G, r) {
   const next = myMatch(G, G.round);
   if (next && isBig(G, next)) o.push('big');
   const c = dueCup(G);
-  if (c?.ko && PLAN[c.cup][c.n][2] <= 4) o.push('cup');
+  if (c && (c.cup === 'po' || (c.ko && PLANS[c.dv || 'pl'][c.cup][c.n][2] <= 4))) o.push('cup');
   return o;
 }
 /** Starters who cannot play, with the man the assistant would pick instead. */

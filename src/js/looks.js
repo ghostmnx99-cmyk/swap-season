@@ -3,6 +3,7 @@
 //   skin 1 (lightest) to 6 (darkest) · hair b bald, z shaved, s short, m swept or longer on top, c curls, a afro,
 //   t high top or twists, d braids or locs, l long, p tied back · colour k n r d y w g e · beard 0 none, 1 short, 2 full
 import table from '../data/looks.json' with { type: 'json' };
+import wide from '../data/looks-world.json' with { type: 'json' };
 import { rng, hash } from './rng.js';
 export const SKIN = { 1: '#f3cdb0', 2: '#e3b18c', 3: '#c98f64', 4: '#a26a42', 5: '#7a4b2d', 6: '#53321f' };
 const SHADE = { 1: '#dda988', 2: '#c78f69', 3: '#a87048', 4: '#80502f', 5: '#5d3720', 6: '#3b2215' };
@@ -17,7 +18,9 @@ export const HAIR = {
   e: '#8f8d89',
 };
 const map = new Map();
-for (const [code, ids] of Object.entries(table.codes)) for (const id of ids) map.set(id, code);
+for (const t of [wide, table]) {
+  for (const [code, ids] of Object.entries(t.codes)) for (const id of ids) map.set(id, code);
+}
 /** Real players come from the table. Players the game invented get a look of their own, always the same one. */
 export function look(id) {
   let c = map.get(+id) || (/^\d\D\D\d$/.test(id) ? id : null);
@@ -27,12 +30,17 @@ export function look(id) {
       const s = 1 + r.int(6);
       const q = s > 4 ? 'zzstdac' : s > 2 ? 'zsscm' : 'zssmmc';
       c = s + q[r.int(q.length)] + (s > 2 ? 'k' : 'knnrrdyg'[r.int(8)]) + (r() < 0.3 ? 1 : 0);
-    } else c = '3sk0';
+    } else {
+      // no photo to go by: a plain look, with just enough variety that a squad is not all twins
+      const h = hash('plain', id);
+      c = `3${'szsm'[h % 4]}${'knkr'[(h >> 4) % 4]}0`;
+    }
     map.set(+id, c);
   }
   return { s: c[0], h: c[1], c: c[2], b: +c[3], skin: SKIN[c[0]], shade: SHADE[c[0]], hair: HAIR[c[2]] };
 }
-export const known = (id) => map.has(+id) || table.none.includes(+id);
+const seen = new Set([...map.keys(), ...table.none]);
+export const known = (id) => seen.has(+id);
 export const code = (id) => map.get(+id) || '';
 /** Draws a head on the match canvas. Centre 0,0, radius R. back: seen from behind. */
 export function head(g, R, l, back) {

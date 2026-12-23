@@ -5,8 +5,9 @@ import { review } from './review.js';
 import { newMg, fullStyle, learn, planKey, studied, usual, changes, view } from './control.js';
 import { openChapter, chapterRound } from './chapters.js';
 import { startCareer, afterRound, captainLift, potential } from './career.js';
-import { startCups, cupTick, firstEurope } from './cups.js';
+import { startCups, cupTick, firstEurope, startPlayOffs, playOffMatch } from './cups.js';
 import { linkGuests } from './guests.js';
+import { divOf, lastMd, addWorld, bring, linkFar, playDivs, LEAGUES, divKey, reach } from './world.js';
 import { level } from './clubhouse.js';
 import { rivalLift, studies, friendPrice, wordsLift } from './rivals.js';
 import { mates, saidGoodbye, unity, unityLift } from './room.js';
@@ -28,6 +29,8 @@ const blank = () => ({ min: 0, g: 0, a: 0, cs: 0, y: 0, r: 0, rs: 0, rn: 0, mom:
 export const clubSquad = (G, id) => {
   const o = [];
   for (const p of G.plist) if (p.c === id) o.push(p);
+  // clubs outside the league: whoever is still there, and anyone you have sold them
+  for (const p of G.far?.sq[id] || []) if (!Object.hasOwn(G.players, p.id)) o.push(p);
   return o;
 };
 /** Rebuild lookup tables that are not stored in the save. */
@@ -49,6 +52,7 @@ export function hydrate(G) {
     writable: true,
   });
   Object.defineProperty(G, 'sq', { value: {}, enumerable: false, configurable: true, writable: true });
+  linkFar(G);
   if (G.order?.length) linkGuests(G);
   return G;
 }
@@ -56,7 +60,8 @@ export const squadOf = (G, id) => G.gsq?.[id] || G.sq[id] || (G.sq[id] = clubSqu
 export const dirty = (G) => {
   G.sq = {};
 };
-export const xgAdj = (c, rating) => Math.max(-3, Math.min(3, (c.xg[0] - c.xg[1] - (rating - 80) * 0.09) * 2.2));
+export const xgAdj = (c, rating) =>
+  Math.max(-3, Math.min(3, (c.xg[0] - c.xg[1] - (rating - (c.rb ?? 80)) * 0.09) * 2.2));
 
 /** Each AI club keeps a recognisable playing style (an estimate, not real tactics data). */
 export const style = (id) => {
@@ -74,12 +79,13 @@ export function newGame(opt) {
   const today = opt.start === 'today';
   const from = today ? D.lastRound + 1 : 1;
   const G = {
-    v: 4,
+    v: 5,
     id: 's' + Date.now().toString(36) + ((Math.random() * 1e4) | 0).toString(36),
     app: 'swap-season',
     created: new Date().toISOString(),
     dataVer: D.ver,
     seed,
+    ...(D.div ? { div: D.div } : {}),
     start: opt.start,
     from,
     inherit: !!opt.inherit,
@@ -133,7 +139,7 @@ export function newGame(opt) {
     }
     if (today && q.out) {
       const f = D.fixtures.find((x) => x.d.slice(0, 10) >= q.out[1] && x.r >= from);
-      const u = f ? f.r : 39;
+      const u = f ? f.r : 2 * D.clubs.length - 1;
       if (u > from) p[q.out[0] === 's' ? 'sus' : 'hurt'] = u;
     }
     G.players[p.id] = p;
@@ -147,7 +153,7 @@ export function newGame(opt) {
     G.clubs[c.id] = {
       id: c.id,
       name: c.name,
-      short: c.id,
+      short: c.short || c.id,
       c1: c.c1,
       c2: c.c2,
       mgr: c.mgr,
@@ -164,7 +170,7 @@ export function newGame(opt) {
   }
   if (opt.take) {
     const C = D.clubs.find((c) => c.id === opt.removed);
-    opt = { ...opt, inherit: true, club: { ...C, short: C.id, mgr: opt.club?.mgr } };
+    opt = { ...opt, inherit: true, club: { ...C, short: C.short || C.id, mgr: opt.club?.mgr } };
     G.inherit = true;
     G.maxSq = 36;
     opt.squad = D.players.filter((p) => p.c === C.id).map((p) => p.id);
@@ -220,6 +226,11 @@ export function newGame(opt) {
     if (today && x.s) {
       f.sc = x.s.slice();
       f.real = 1;
+    } else if (today && x.r < from) {
+      // called off in real life and still to be played: the game settles it, so everyone starts level
+      const z = rng(hash(seed, 'late', i));
+      f.sc = [z.pois(1.45), z.pois(1.15)];
+      f.real = f.late = 1;
     }
     return f;
   });
@@ -228,9 +239,7 @@ export function newGame(opt) {
   for (const id of G.order) if (id !== YOU) G.clubs[id].formation = bestFormation(squadOf(G, id));
   for (let r = 1; r < from; r++) recordPositions(G, r);
   if (opt.take && opt.mode === 'budget') {
-    G.bank = Math.round(
-      Math.max(10, Math.min(140, (teamRating(squadOf(G, YOU), G.clubs[YOU].formation) - 74) * 9 + 12)),
-    );
+    G.bank = firstBank(G);
   }
   G.news.push({
     r: from,
@@ -239,15 +248,24 @@ export function newGame(opt) {
   startCareer(G);
   hydrate(G);
   openChapter(G);
-  G.euq = firstEurope(opt.removed, !!opt.take);
+  addWorld(G, today);
+  hydrate(G);
+  G.euq = D.div ? {} : firstEurope(opt.removed, !!opt.take);
   startCups(G);
   snap(G);
   return G;
 }
-/** Keep a copy of the season's first day, so it can be replayed. */
+/** Transfer money for a new job, from the strength of the squad. */
+export function firstBank(G) {
+  const lv = teamRating(squadOf(G, YOU), G.clubs[YOU].formation || '4-3-3');
+  if (G.div === 'l1') return +Math.max(0.5, Math.min(5, (lv - 63) * 0.55 + 0.6)).toFixed(1);
+  if (G.div === 'ch') return +Math.max(2, Math.min(28, (lv - 68) * 2.6 + 4)).toFixed(1);
+  return Math.round(Math.max(10, Math.min(140, (lv - 74) * 9 + 12)));
+}
+/** Keep a copy of the season's first day, so it can be replayed. The world outside never changes during a season. */
 export function snap(G) {
   delete G.init;
-  const s = JSON.stringify(G);
+  const s = JSON.stringify({ ...G, w: undefined });
   G.init = { snap: s };
 }
 /** Start the same season again, with the same squads. Same seed + same decisions = same results. */
@@ -260,7 +278,9 @@ export function restart(G, seed) {
     N.created = new Date().toISOString();
     N.clubs[YOU].name = G.clubs[YOU].name;
     if (N.v < G.v) N.v = G.v;
+    if (G.w) N.w = JSON.parse(JSON.stringify(G.w));
     hydrate(N);
+    if (N.w && N.seed !== G.seed) playDivs(N);
     startCups(N);
     return N;
   }
@@ -307,14 +327,14 @@ export function restart(G, seed) {
 /** A match that began before this version finishes under the rules it started with. */
 const fresh = (G, f, n) => !(G.live?.i === f.i && G.live.mg < n);
 export const unavailable = (p, r) => (p.hurt > r ? 'injured' : p.sus > r ? 'suspended' : '');
-export const curRound = (G) => Math.min(G.round, 38);
+export const curRound = (G) => Math.min(G.round, lastMd(G));
 
 // --- table --------------------------------------------------------------
 export function counted(G, f, id) {
   return f.sc && !(f.real && !G.inherit && id === YOU);
 }
 /** Premier League order: points, goal difference, goals scored, then head-to-head points and head-to-head away goals. */
-export function table(G, upTo = 38, venue = '') {
+export function table(G, upTo = 99, venue = '') {
   const T = {};
   for (const id of G.order) T[id] = { id, p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0, form: [] };
   for (const f of G.fx) {
@@ -344,7 +364,7 @@ export function table(G, upTo = 38, venue = '') {
   }
   return sortTable(Object.values(T), G.fx, upTo);
 }
-export function sortTable(rows, fx, upTo = 38) {
+export function sortTable(rows, fx, upTo = 99) {
   const key = (t) => t.pts * 1e6 + (t.gf - t.ga) * 1e3 + t.gf;
   rows.sort((a, b) => key(b) - key(a));
   for (let i = 0; i < rows.length;) {
@@ -376,7 +396,23 @@ export function sortTable(rows, fx, upTo = 38) {
   });
   return rows;
 }
-export const zone = (pos) => (pos <= 4 ? 'ucl' : pos <= 6 ? 'uel' : pos === 7 ? 'uecl' : pos >= 18 ? 'rel' : '');
+/** What a place in the table is worth. d: a division from world.js */
+export const zone = (pos, d) =>
+  pos > d.size - d.drop
+    ? 'rel'
+    : d.up
+      ? pos <= d.up
+        ? 'up'
+        : pos <= d.po
+          ? 'po'
+          : ''
+      : pos <= 4
+        ? 'ucl'
+        : pos <= 6
+          ? 'uel'
+          : pos === 7
+            ? 'uecl'
+            : '';
 function recordPositions(G, r) {
   for (const t of table(G, r)) (G.pos[t.id] || (G.pos[t.id] = []))[r - 1] = t.pos;
 }
@@ -521,6 +557,7 @@ export function buildMatch(G, f) {
   }
   return new Match(h, a, rng(hash(G.seed, 'm', f.i)), rng(hash(G.seed, 'loc', f.i)), mg ? control(G, f, my) : null, {
     ko: !!f.ko,
+    agg: f.agg,
   });
 }
 /** The crowd, the dressing room and any history between the managers. Only in your own matches. */
@@ -558,7 +595,8 @@ function putBack(G) {
 export function commit(G, f, M) {
   if (f.sc) return;
   Object.assign(f, M.record());
-  if (f.ko) f.win = f.pk ? (f.pk[0] > f.pk[1] ? f.h : f.a) : f.sc[0] > f.sc[1] ? f.h : f.a;
+  const [ax, ay] = f.agg || [0, 0];
+  if (f.ko) f.win = f.pk ? (f.pk[0] > f.pk[1] ? f.h : f.a) : f.sc[0] + ax > f.sc[1] + ay ? f.h : f.a;
   if (f.h === YOU || f.a === YOU) {
     f.rev = review(G, f, M);
     f.sh = M.sh;
@@ -569,7 +607,7 @@ export function commit(G, f, M) {
   M.s.forEach((s) => {
     for (const [id, l] of s.log) {
       const p = G.players[id];
-      if (p.guest || p.c === GONE) continue;
+      if (p.guest || p.far || p.c === GONE) continue;
       const inj = l.inj && p.c === YOU ? Math.max(1, Math.round(l.inj * (1 - 0.07 * level(G, 'med')))) : l.inj;
       if (f.cup) {
         // league statistics count league matches only, and a cup match comes just before that matchday's league match
@@ -594,7 +632,7 @@ export function commit(G, f, M) {
         p.sus = Math.max(p.sus || 0, f.r + 1 + (l.r === 2 ? 3 : 1));
       } else if (l.y) {
         q.y++;
-        const n = q.y === 5 && f.r <= 19 ? 1 : q.y === 10 && f.r <= 32 ? 2 : q.y === 15 ? 3 : 0;
+        const n = q.y === 5 && f.r <= 19 ? 1 : q.y === 10 && f.r <= (G.div ? 37 : 32) ? 2 : q.y === 15 ? 3 : 0;
         if (n) p.sus = Math.max(p.sus || 0, f.r + 1 + n);
       }
       if (inj) p.hurt = Math.max(p.hurt || 0, f.r + 1 + inj);
@@ -637,6 +675,11 @@ export const roundDate = (G, r) => roundFx(G, r).reduce((m, f) => (f.d < m ? f.d
 export function playRound(G) {
   if (G.over) return;
   const r = G.round;
+  const R = lastMd(G);
+  if (r > R) {
+    playOffMatch(G);
+    return;
+  }
   cupTick(G);
   for (const f of roundFx(G, r)) if (!f.sc) commit(G, f, buildMatch(G, f).run());
   recordPositions(G, r);
@@ -644,9 +687,10 @@ export function playRound(G) {
   G.round++;
   afterRound(G, r);
   chapterRound(G, r);
-  if (G.round > 38) {
-    G.over = true;
+  if (G.round > R) {
     G.jan.state = 'closed';
+    // the play-offs go on for another two weeks if you are in them
+    G.over = !startPlayOffs(G);
     return;
   }
   const gap = Math.max(2, day(roundDate(G, G.round)) - day(roundDate(G, r)));
@@ -698,13 +742,14 @@ export function windowTick(G) {
 }
 export function move(G, p, to, fee) {
   const from = p.c;
+  p = bring(G, p);
   const pals = from === YOU && G.car ? mates(G).get(p.id) || [] : [];
   p.c = to;
   dirty(G);
   G.moves.push({ r: G.round, w: G.jan.state, n: p.n, p: p.id, from, to, fee: +fee.toFixed(1) });
   for (const id of [from, to]) {
     const c = G.clubs[id];
-    if (c && !c.you) c.formation = bestFormation(squadOf(G, id));
+    if (c && !c.you && !c.guest) c.formation = bestFormation(squadOf(G, id));
   }
   const y = G.clubs[YOU];
   if (from === YOU) {
@@ -750,7 +795,11 @@ export function buyCheck(G, p) {
     const w = protectedReason(squadOf(G, p.c), p);
     if (w) return `Protected: ${w}`;
   }
-  if (G.bank !== null && askingPrice(G, p) > G.bank + 1e-6) return 'Not enough budget';
+  if (G.bank !== null) {
+    const lv = divOf(G).up && teamRating(squadOf(G, YOU), '4-3-3');
+    if (p.ovr > reach(divKey(G), lv)) return 'Wants to play at a higher level';
+    if (askingPrice(G, p) > G.bank + 1e-6) return 'Not enough budget';
+  }
   return '';
 }
 export function buy(G, id) {
@@ -766,18 +815,23 @@ export function buy(G, id) {
 export function sellOffer(G, p) {
   let b = null;
   let bv = -99;
-  for (const id of G.order) {
-    if (id === YOU) continue;
-    const sq = squadOf(G, id);
-    const g = GROUP[p.pos[0]];
-    const peers = sq.filter((q) => GROUP[q.pos[0]] === g).sort((x, y) => y.ovr - x.ovr);
-    const lvl = teamRating(sq, G.clubs[id].formation);
-    const n = g === 'GK' ? 0 : 3;
-    const v = p.ovr - (peers[n] ? peers[n].ovr : 60) - Math.abs(p.ovr - lvl) * 0.5;
+  const g = GROUP[p.pos[0]];
+  const n = g === 'GK' ? 0 : 3;
+  const at = (id, lvl, less) => {
+    const peers = squadOf(G, id)
+      .filter((q) => GROUP[q.pos[0]] === g)
+      .sort((x, y) => y.ovr - x.ovr);
+    const v = p.ovr - (peers[n] ? peers[n].ovr : 60) - Math.abs(p.ovr - lvl) * 0.5 - less;
     if (v > bv) {
       bv = v;
       b = id;
     }
+  };
+  for (const id of G.order) if (id !== YOU) at(id, teamRating(squadOf(G, id), G.clubs[id].formation), 0);
+  // clubs elsewhere come in when he suits them better than anyone here
+  for (const id in G.far?.clubs) {
+    const c = G.far.clubs[id];
+    if (Math.abs(p.ovr - c.lv) < 4) at(id, c.lv, 1.5);
   }
   return { to: b, fee: +(p.val * 0.9).toFixed(1) };
 }
@@ -800,6 +854,7 @@ export function sell(G, id) {
 }
 export function aiWindow(G, key = 'jan', more = 0) {
   const r = rng(hash(G.seed, key, G.round));
+  const out = rng(hash(G.seed, key, G.round, 'far'));
   const ids = G.order.filter((x) => x !== YOU);
   const lvl = {};
   for (const id of ids) lvl[id] = teamRating(squadOf(G, id), G.clubs[id].formation);
@@ -818,10 +873,13 @@ export function aiWindow(G, key = 'jan', more = 0) {
       })
       .sort((a, b) => a[1] - b[1])[0];
     const cand = [];
-    for (const p of G.plist) {
+    const away = G.far && out() < 0.45;
+    for (const p of away ? G.far.list : G.plist) {
+      if (away && Object.hasOwn(G.players, p.id)) continue;
       if (p.c === YOU || p.c === id || GROUP[p.pos[0]] !== need[0] || movedNow(G, p)) continue;
       if (p.ovr < need[1] - 1 || p.ovr > lvl[id] + 3 || p.hurt > G.round + 2) continue;
       if (p.c !== GONE) {
+        lvl[p.c] ??= G.clubs[p.c].lv;
         if (lvl[p.c] > lvl[id] + 4 && p.s.min > 700) continue;
         if (protectedReason(squadOf(G, p.c), p)) continue;
         const best = squadOf(G, p.c)
@@ -835,6 +893,15 @@ export function aiWindow(G, key = 'jan', more = 0) {
     if (!cand.length || sq.length >= 36) continue;
     const p = r.pick(cand, (q) => Math.exp((q.ovr - need[1]) * 0.3) * (q.c === GONE ? 2.2 : 1));
     move(G, p, id, p.val * (0.9 + r() * 0.5));
+    // and somebody at a club with plenty of players leaves the league
+    if (away && squadOf(G, id).length > 26) {
+      const l = squadOf(G, id)
+        .filter((q) => !movedNow(G, q) && !q.hurt && !protectedReason(squadOf(G, id), q))
+        .sort((a, b) => a.ovr - b.ovr);
+      const q = l[out.int(Math.max(1, Math.ceil(l.length / 2)))];
+      const to = q && Object.keys(G.far.clubs).filter((x) => Math.abs(G.far.clubs[x].lv - q.ovr) < 3);
+      if (to?.length) move(G, q, to[out.int(to.length)], q.val * (0.8 + out() * 0.3));
+    }
   }
 }
 
@@ -916,10 +983,14 @@ function story(G, T, exp) {
   const dif = exp - me.pos;
   const fin =
     me.pos === 1
-      ? 'finished as champions of England'
-      : me.pos >= 18
+      ? `finished as champions of ${G.div ? `the ${LEAGUES[divKey(G)]}`.replace('the League', 'League') : 'England'}`
+      : me.pos > G.order.length - divOf(G).drop
         ? `finished ${ord(me.pos)} and were relegated`
-        : `finished ${ord(me.pos)}`;
+        : divOf(G).up && me.pos <= divOf(G).up
+          ? `finished ${ord(me.pos)} and won promotion`
+          : G.cups?.po?.win === YOU
+            ? `finished ${ord(me.pos)} and went up through the play-offs`
+            : `finished ${ord(me.pos)}`;
   out.push(
     `${G.take || !G.gone || (G.car?.season || 1) > 1 ? c.name : `${c.name} took ${G.gone.name}’s place and`} ${fin} with ${me.pts} points. On paper the squad ranked ${ord(exp)}, so the season was ${dif >= 4 ? 'a big overachievement' : dif >= 1 ? 'better than expected' : dif === 0 ? 'exactly what the squad promised' : dif > -4 ? 'slightly disappointing' : 'a serious letdown'}.`,
   );
@@ -965,7 +1036,8 @@ function story(G, T, exp) {
 export function audit(G) {
   const e = [];
   const T = table(G);
-  if (G.order.length !== 20 || new Set(G.order).size !== 20) e.push('needs 20 clubs');
+  const N = divOf(G).size;
+  if (G.order.length !== N || new Set(G.order).size !== N) e.push(`needs ${N} clubs`);
   const n = {};
   const home = {};
   const pair = new Set();
@@ -976,11 +1048,11 @@ export function audit(G) {
     pair.add(f.h + f.a);
   }
   for (const id of G.order) {
-    if (n[id] !== 38 || home[id] !== 19) e.push(`${id} has ${n[id]} fixtures`);
+    if (n[id] !== 2 * N - 2 || home[id] !== N - 1) e.push(`${id} has ${n[id]} fixtures`);
   }
-  if (pair.size !== 380) e.push('duplicate fixture');
-  for (let r = 1; r <= 38; r++) {
-    if (new Set(roundFx(G, r).flatMap((f) => [f.h, f.a])).size !== 20) e.push(`matchday ${r} is not complete`);
+  if (pair.size !== N * (N - 1)) e.push('duplicate fixture');
+  for (let r = 1; r <= 2 * N - 2; r++) {
+    if (new Set(roundFx(G, r).flatMap((f) => [f.h, f.a])).size !== N) e.push(`matchday ${r} is not complete`);
   }
   const whole = G.inherit || G.start === 'md1';
   const s = (k) => T.reduce((t, x) => t + x[k], 0);
@@ -994,7 +1066,7 @@ export function audit(G) {
   if (sq.length < 18 || sq.length > (G.maxSq || 25)) e.push('your squad size');
   if (new Set([...y.xi, ...y.bench]).size !== y.xi.length + y.bench.length) e.push('duplicate in team');
   for (const x of [...y.xi, ...y.bench]) if (x && G.players[x].c !== YOU) e.push('team includes a player who left');
-  const valid = new Set([...G.order, GONE]);
+  const valid = new Set([...G.order, GONE, ...Object.keys(G.far?.clubs || {})]);
   for (const p of Object.values(G.players)) if (!valid.has(p.c)) e.push(`${p.n} has no club`);
   for (const f of G.fx) {
     if (f.ev) {

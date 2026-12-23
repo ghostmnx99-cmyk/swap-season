@@ -1,6 +1,7 @@
 // Clubs from outside the league that you can meet in the cups and in Europe. The club names are real.
-// Their strength is this game's own estimate and their players are invented, so nobody real is misrepresented.
+// Their strength is this game's own estimate and the players made here are invented, so nobody real is misrepresented.
 // Nothing here is stored in a save: the same season always makes the same visitors.
+// Clubs whose real squads the game knows come from world.js instead, and only the rest are invented.
 import { rng, hash } from './rng.js';
 import { GONE } from './season.js';
 import { makePlayer } from './newseason.js';
@@ -155,8 +156,25 @@ export const AWAYS = AWAY.map((c, i) => ({
   n: 100 + i,
   eu: 1,
 }));
-const ALL = [...HOMES, ...AWAYS];
-export const isGuest = (id) => /^[ge]-/.test(id);
+/** Clubs from below League Two, for the first rounds of the FA Cup. */
+const LOW =
+  'Barrow Harrogate~Town Forest~Green~Rovers Altrincham Boston~United Eastleigh Gateshead FC~Halifax~Town Hartlepool~United Sutton~United Solihull~Moors Southend~United Woking Yeovil~Town Tamworth Aldershot~Town Wealdstone Boreham~Wood Braintree~Town Carlisle~United Scunthorpe~United Truro~City Morecambe Dagenham~&~Redbridge Ebbsfleet~United Maidenhead~United Maidstone~United Dorking~Wanderers Chelmsford~City Torquay~United Kidderminster~Harriers Chester'
+    .split(' ')
+    .map((n) => n.replace(/~/g, ' '));
+const INK = ['#d2122e', '#0a4595', '#00693c', '#111111', '#f58220', '#6c1d45', '#fde100', '#6cace4'];
+export const LOWS = LOW.map((n, i) => ({
+  id: 'n-' + slug(n),
+  name: n,
+  c1: INK[hash(n) % 8],
+  c2: hash(n) % 8 === 6 ? '#111111' : '#ffffff',
+  lv: 53 + (hash('lv', n) % 6),
+  n: 200 + i,
+}));
+const ALL = [...HOMES, ...AWAYS, ...LOWS];
+/** Any club that is not in your league. */
+export const isGuest = (G, id) => !G.order.includes(id);
+/** Real strengths and squads, where the save has them. A cup that began before those arrived keeps its invented visitors. */
+export const awaySides = (G) => AWAYS.map((c) => ({ ...c, lv: G.far?.clubs[c.id]?.lv || c.lv }));
 
 const SHAPE = 'GK CB CB RB LB DM CM CM RW LW ST GK CB LB DM AM RW ST'.split(' ');
 /** The invented squad of a visiting club: eighteen players around its strength. */
@@ -178,7 +196,9 @@ const oldBoys = (G, c) => {
 };
 const hang = (o, bag) => {
   const base = {};
-  for (const k in bag) Object.defineProperty(base, k, { value: bag[k], enumerable: false, configurable: true });
+  for (const k in bag) {
+    Object.defineProperty(base, k, { value: bag[k], enumerable: false, configurable: true, writable: true });
+  }
   Object.setPrototypeOf(o, base);
 };
 /**
@@ -188,12 +208,20 @@ const hang = (o, bag) => {
 export function linkGuests(G) {
   const clubs = {};
   const people = {};
-  const need = new Set((G.cups?.fx || []).flatMap((f) => [f.h, f.a]).filter(isGuest));
-  const pool = lower(G);
+  const far = G.far?.clubs || {};
+  // cups that started before the wider world existed go on with the visitors they had
+  const old = !G.far || (G.cups && !G.cups.w);
+  const need = new Set(
+    (G.cups?.fx || []).flatMap((f) => [f.h, f.a]).filter((id) => /^[gen]-/.test(id) && isGuest(G, id)),
+  );
+  if (!old) for (const id of need) if (far[id]) need.delete(id);
+  const pool = lower0(G);
   const known = new Map([...ALL, ...pool].map((c) => [c.id, c]));
   const sq = {};
   for (const c of known.values()) {
+    if (far[c.id] && !(old && need.has(c.id))) continue;
     clubs[c.id] = {
+      lg: far[c.id]?.lg,
       id: c.id,
       name: c.name,
       short: c.name.slice(0, 3).toUpperCase(),
@@ -217,16 +245,17 @@ export function linkGuests(G) {
     clubs[id].formation = bestFormation(l);
     for (const p of l) if (p.guest) people[p.id] = p;
   }
+  for (const id in far) clubs[id] ||= far[id];
   hang(G.clubs, clubs);
-  hang(G.players, people);
+  hang(G.players, G.far ? Object.assign({}, G.far.by, people) : people);
   Object.defineProperty(G, 'gsq', { value: sq, enumerable: false, configurable: true, writable: true });
 }
 const tacOf = (id) => {
   const r = rng(hash('style', id));
   return { ment: 0, press: r.int(3), tempo: r.int(3), focus: r.int(3) };
 };
-/** English clubs outside the league this season, strongest first. Clubs that went down keep their real players. */
-export function lower(G) {
+/** As it was before the world had real squads. English clubs outside the league, strongest first. Clubs that went down keep their real players. */
+function lower0(G) {
   const inn = new Set(G.order.map((id) => G.clubs[id]?.name));
   const own = (G.car?.pool || (G.gone && !G.take ? [G.gone] : []))
     .filter((c) => !inn.has(c.name))

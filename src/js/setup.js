@@ -1,5 +1,5 @@
 // New game: five steps from choosing a club to picking a team.
-import { A, D, on, act, esc, render, seg, ovr, money, natAge, pbtn, ticks, toast, ic, ask, $ } from './ui.js';
+import { A, on, act, esc, render, seg, ovr, money, natAge, pbtn, ticks, toast, ic, ask, $ } from './ui.js';
 import { badge, clubBadge, SHAPES, PATTERNS, EMBLEMS } from './badge.js';
 import {
   squadIssues,
@@ -16,11 +16,25 @@ import {
 import { editor, autoTeam, cleanTeam, E } from './editor.js';
 import { sortTable, newGame } from './season.js';
 import { put, del } from './store.js';
-const P = new Map(D.players.map((p) => [p.id, p]));
-const by = {};
-D.players.forEach((p) => (by[p.c] ||= []).push(p));
+import { PLAYABLE, LEAGUES, leagueData, everyone, leagueList, reach } from './world.js';
+// The division you start in. Everything on these pages follows from it.
+let D;
+let RT;
+let P;
+let by;
+/** What a new club of your own can spend: [least, most, step, usual], in millions. */
+const FUNDS = { pl: [100, 1500, 25, 600], ch: [20, 400, 10, 120], l1: [5, 100, 5, 25] };
+function use(k = 'pl') {
+  if (D && (D.div || 'pl') === k) return;
+  D = leagueData(k);
+  RT = realTable();
+  ({ players: P, by } = everyone());
+}
+const matches = () => 2 * D.clubs.length - 2;
+const short = (c) => c.short || c.id;
 export const blankDraft = (kind = 'swap') => ({
   kind,
+  div: 'pl',
   lift: 0,
   step: 0,
   removed: null,
@@ -48,7 +62,7 @@ export const blankDraft = (kind = 'swap') => ({
   },
   seed: '',
 });
-const F = { q: '', pos: '', club: '', min: 0, age: 0, val: 0, sort: 'ovr', n: 40, view: 'market' };
+const F = { q: '', pos: '', lg: '', club: '', min: 0, age: 0, val: 0, sort: 'ovr', n: 40, view: 'market' };
 let t;
 const saveDraft = () => {
   clearTimeout(t);
@@ -61,6 +75,7 @@ const remaining = (c) => by[c].filter((p) => !d().squad.includes(p.id));
 const why = (p) => {
   if (d().squad.length >= 25) return 'Your squad is full (25)';
   if (d().mode === 'budget' && p.val > left() + 1e-6) return 'Over budget';
+  if (d().mode === 'budget' && p.ovr > reach(d().div || 'pl')) return 'Wants to play at a higher level';
   if (p.c !== d().removed) {
     const w = protectedReason(remaining(p.c), p);
     if (w) return 'Protected: ' + w;
@@ -74,12 +89,13 @@ const nextStep = (s) => path()[path().indexOf(s) + 1];
 const label = (s) => (take() ? ['Your club', '', 'Start point'][s] : STEPS[s]);
 export function problems(step) {
   const x = d();
+  use(x.div);
   const o = [];
   if (step === 0 && !x.removed) o.push(take() ? 'Choose a club to manage.' : 'Choose a club to remove.');
   if (step === 1) {
     if (x.club.name.trim().length < 2) o.push('Give your club a name.');
     if (!/^[\p{L}\p{N}]{2,4}$/u.test(x.club.short)) o.push('The short name needs 2 to 4 letters or numbers.');
-    else if (D.clubs.some((c) => c.id === x.club.short.toUpperCase() && c.id !== x.removed)) {
+    else if (D.clubs.some((c) => short(c) === x.club.short.toUpperCase() && c.id !== x.removed)) {
       o.push('Another club already uses that short name.');
     }
     if (!x.club.std.trim()) o.push('Name your stadium.');
@@ -148,6 +164,15 @@ on({
     render();
   },
   back: () => (d().step ? go(path()[path().indexOf(d().step) - 1]) : ((A.screen = 'home'), render())),
+  sdiv: (v) => {
+    if (v === d().div) return;
+    d().div = v;
+    d().removed = null;
+    d().budget = FUNDS[v][3];
+    F.lg = F.club = '';
+    saveDraft();
+    render();
+  },
   rem: (v) => {
     d().removed = v;
     saveDraft();
@@ -227,7 +252,10 @@ on({
     const k = el.dataset.k;
     F[k] = ['min', 'age', 'val'].includes(k) ? +v : v;
     F.n = 40;
-    list();
+    if (k === 'lg') {
+      F.club = '';
+      render();
+    } else list();
   },
   more: () => {
     F.n += 60;
@@ -308,6 +336,11 @@ function fill() {
   render();
   toast(n ? `Added ${n} player${n === 1 ? '' : 's'}.` : 'No suitable players fit your remaining budget.');
 }
+/** The division's own players, plus any you have signed from other leagues. */
+function withOthers(squad) {
+  const own = new Set(D.players.map((p) => p.id));
+  return { ...D, players: [...D.players, ...squad.filter((id) => !own.has(id)).map((id) => P.get(id))] };
+}
 async function kickoff() {
   const x = d();
   const b = firstBad(5);
@@ -325,7 +358,7 @@ async function kickoff() {
         seed: /^\d+$/.test(x.seed) ? +x.seed : undefined,
       })
     : newGame({
-        data: D,
+        data: withOthers(x.squad),
         lift: x.lift || 0,
         removed: x.removed,
         club: {
@@ -376,7 +409,6 @@ const realTable = () => {
     D.fixtures.filter((f) => f.s).map((f) => ({ ...f, sc: f.s })),
   );
 };
-const RT = realTable();
 const preview = () => {
   const c = d().club;
   return `<div style="display:grid;justify-items:center;gap:10px;text-align:center">${badge({ ...c.badge, c1: c.c1, c2: c.c2 }, 'bdg xl', 'Your badge')}<h2 style="overflow-wrap:anywhere">${esc(c.name || 'Your club')}</h2><p class="muted">${esc(c.short || 'ABC')} · ${esc(c.std || 'Your stadium')}</p></div>`;
@@ -391,8 +423,10 @@ const badgeOpts = (k, o, cur) =>
 function filtered() {
   const q = F.q.trim().toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
   const n = (s) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
-  const o = D.players.filter(
+  const at = everyone().clubs;
+  const o = [...P.values()].filter(
     (p) =>
+      (!F.lg || at.get(p.c).lg === F.lg) &&
       (!q || n(p.n).includes(q) || n(p.f).includes(q) || n(p.nat).includes(q)) &&
       (!F.pos || p.pos.includes(F.pos) || GROUP[p.pos[0]] === F.pos) &&
       (!F.club || p.c === F.club) &&
@@ -408,7 +442,7 @@ function filtered() {
     old: (a, b) => b.age - a.age,
     name: (a, b) => a.n.localeCompare(b.n),
     pos: (a, b) => POS.indexOf(a.pos[0]) - POS.indexOf(b.pos[0]),
-    club: (a, b) => a.c.localeCompare(b.c),
+    club: (a, b) => at.get(a.c).name.localeCompare(at.get(b.c).name),
   }[F.sort];
   return o.sort((a, b) => s(a, b) || b.ovr - a.ovr || a.id - b.id);
 }
@@ -416,9 +450,9 @@ const prow = (p) => {
   const inn = d().squad.includes(p.id);
   const w = inn ? '' : why(p);
   return `<li class="pl ${inn ? 'sel' : ''}"><span class="ptag">${p.pos[0]}</span><div class="grow">${pbtn(p)}<div class="sm muted ell row" style="gap:6px">${clubBadge(
-    D.clubs.find((c) => c.id === p.c),
+    everyone().clubs.get(p.c),
     'bdg s',
-  )}<span class="ell">${p.c} · ${natAge(p)}${p.pos[1] ? ' · also ' + p.pos.slice(1).join(', ') : ''}</span></div>${w && w[0] === 'P' ? `<div class="sm warn">${esc(w)}</div>` : ''}</div><div style="text-align:right">${ovr(p.ovr)}<div class="sm num">${money(p.val)}</div></div>${inn ? `<button class="btn sml" ${act('rmv', p.id)} aria-label="Remove ${esc(p.n)}">${ic.x.replace('<svg', '<svg width="18" height="18"')}</button>` : `<button class="btn sml ${w ? '' : 'p'}" ${act('add', p.id)} ${w ? `disabled title="${esc(w)}"` : ''} aria-label="Sign ${esc(p.n)}">Sign</button>`}</li>`;
+  )}<span class="ell">${esc(short(everyone().clubs.get(p.c)))} · ${natAge(p)}${p.pos[1] ? ' · also ' + p.pos.slice(1).join(', ') : ''}</span></div>${w && 'PW'.includes(w[0]) ? `<div class="sm warn">${esc(w)}</div>` : ''}</div><div style="text-align:right">${ovr(p.ovr)}<div class="sm num">${money(p.val)}</div></div>${inn ? `<button class="btn sml" ${act('rmv', p.id)} aria-label="Remove ${esc(p.n)}">${ic.x.replace('<svg', '<svg width="18" height="18"')}</button>` : `<button class="btn sml ${w ? '' : 'p'}" ${act('add', p.id)} ${w ? `disabled title="${esc(w)}"` : ''} aria-label="Sign ${esc(p.n)}">Sign</button>`}</li>`;
 };
 function list() {
   const e = $('#plist');
@@ -439,7 +473,7 @@ function impact() {
       const b = remaining(c);
       const f = bestFormation(a);
       const out = a.filter((p) => !b.includes(p));
-      const C = D.clubs.find((x) => x.id === c);
+      const C = everyone().clubs.get(c);
       if (c === d().removed) {
         return `<li class="row">${clubBadge(C)}<div class="grow"><b>${esc(C.name)}</b> <span class="muted">is leaving the league</span><div class="sm">You keep ${out.map((p) => esc(p.n)).join(', ')}</div></div></li>`;
       }
@@ -460,15 +494,19 @@ function impact() {
 }
 export function setupView() {
   const x = d();
+  use(x.div);
   const s = x.step;
   let b = '';
   if (s === 0) {
-    b = `<h1>${take() ? 'Which club do you want?' : 'Who is out?'}</h1><p class="muted">${take() ? 'Nobody leaves the league. You become this club’s manager and keep its squad.' : 'Your team takes this club’s place and fixtures.'} Positions are the real table on ${date2(D.asOf)}.</p><div class="clubs">${RT.map(
-      (t) => {
-        const c = D.clubs.find((q) => q.id === t.id);
-        return `<button class="club" ${act('rem', c.id)} aria-pressed="${x.removed === c.id}">${clubBadge(c, 'bdg')}<span class="grow">${esc(c.name)}<br><span class="sm muted num">${t.pos}. ${t.pts} pts${take() ? ` · rated ${teamRating(by[c.id], '4-3-3').toFixed(0)}` : ''}</span></span></button>`;
-      },
-    ).join('')}</div>`;
+    b = `<h1>${take() ? 'Which club do you want?' : 'Who is out?'}</h1><p class="muted">${take() ? 'Nobody leaves the league. You become this club’s manager and keep its squad.' : 'Your team takes this club’s place and fixtures.'} Positions are the real table on ${date2(D.asOf)}.</p>${seg(
+      'sdiv',
+      PLAYABLE.map((k) => [k, LEAGUES[k]]),
+      x.div || 'pl',
+      'Division',
+    )}<div class="clubs">${RT.map((t) => {
+      const c = D.clubs.find((q) => q.id === t.id);
+      return `<button class="club" ${act('rem', c.id)} aria-pressed="${x.removed === c.id}">${clubBadge(c, 'bdg')}<span class="grow">${esc(c.name)}<br><span class="sm muted num">${t.pos}. ${t.pts} pts${take() ? ` · rated ${teamRating(by[c.id], '4-3-3').toFixed(0)}` : ''}</span></span></button>`;
+    }).join('')}</div>`;
   }
   if (s === 1) {
     const c = x.club;
@@ -482,7 +520,7 @@ export function setupView() {
   if (s === 2) {
     const o = RT.find((t) => t.id === x.removed);
     const on2 = D.clubs.find((c) => c.id === x.removed).name;
-    b = `<h1>Where do you start?</h1><div class="grid g2"><button class="choice" ${act('start', 'md1')} aria-pressed="${x.start === 'md1'}"><b>Matchday 1</b><span class="muted">Play all 38 matches from August. Everyone starts on 0, using the December squads.</span></button><button class="choice" ${act('start', 'today')} aria-pressed="${x.start === 'today'}"><b>Today’s real table</b><span class="muted">Real results up to ${date2(D.asOf)}, then the ${38 - D.lastRound} matchdays still to play. Current injuries apply.</span></button></div>
+    b = `<h1>Where do you start?</h1><div class="grid g2"><button class="choice" ${act('start', 'md1')} aria-pressed="${x.start === 'md1'}"><b>Matchday 1</b><span class="muted">Play all ${matches()} matches from August. Everyone starts on 0, using ${D.div ? 'the latest squads we have' : 'the December squads'}.</span></button><button class="choice" ${act('start', 'today')} aria-pressed="${x.start === 'today'}"><b>Today’s real table</b><span class="muted">Real results up to ${date2(D.asOf)}, then the ${matches() - D.lastRound} matchdays still to play.${D.div ? '' : ' Current injuries apply.'}</span></button></div>
     ${
       take()
         ? `<div class="grid g2"><label class="fld"><span>Your name as manager (optional)</span><input class="inp" data-in="cl" data-k="mgr" maxlength="26" value="${esc(x.club.mgr)}" placeholder="You" autocomplete="off"></label><div class="fld"><span>Transfer money</span>${seg(
@@ -504,7 +542,7 @@ export function setupView() {
       ],
       x.lift || 0,
       'Difficulty',
-    )}</div>${x.start === 'today' && !take() ? `<h2>Points at the start</h2><div class="grid g2"><button class="choice" ${act('inh', 'y')} aria-pressed="${x.inherit}"><b>Inherit ${o.pts} points</b><span class="muted">Take over ${esc(on2)}’s record in ${o.pos}${['th', 'st', 'nd', 'rd'][o.pos % 10 > 3 || (o.pos > 10 && o.pos < 14) ? 0 : o.pos % 10]} place.</span></button><button class="choice" ${act('inh', 'n')} aria-pressed="${!x.inherit}"><b>Start on 0 points</b><span class="muted">A ${38 - D.lastRound}-match survival mission. Other clubs keep the results they had against ${esc(on2)}.</span></button></div>` : ''}
+    )}</div>${x.start === 'today' && !take() ? `<h2>Points at the start</h2><div class="grid g2"><button class="choice" ${act('inh', 'y')} aria-pressed="${x.inherit}"><b>Inherit ${o.pts} points</b><span class="muted">Take over ${esc(on2)}’s record in ${o.pos}${['th', 'st', 'nd', 'rd'][o.pos % 10 > 3 || (o.pos > 10 && o.pos < 14) ? 0 : o.pos % 10]} place.</span></button><button class="choice" ${act('inh', 'n')} aria-pressed="${!x.inherit}"><b>Start on 0 points</b><span class="muted">A ${matches() - D.lastRound}-match survival mission. Other clubs keep the results they had against ${esc(on2)}.</span></button></div>` : ''}
     <details class="card"><summary class="b">Season seed (optional)</summary><p class="sm muted" style="margin:8px 0">The same number with the same decisions gives the same season. Leave it empty for a random one.</p><input class="inp" style="max-width:220px" inputmode="numeric" pattern="[0-9]*" maxlength="9" data-in="seed" value="${esc(x.seed)}" aria-label="Season seed"></details>`;
   }
   if (s === 3) {
@@ -525,12 +563,22 @@ export function setupView() {
       ],
       x.mode,
       'Squad mode',
-    )}</div>${x.mode === 'budget' ? `<label class="row"><span class="b num" style="min-width:74px">${money(x.budget)}</span><input type="range" min="100" max="1500" step="25" value="${x.budget}" data-ch="bud" aria-label="Transfer budget in millions"></label>` : '<p class="muted">Sign anyone, whatever they cost.</p>'}</div>
+    )}</div>${x.mode === 'budget' ? `<label class="row"><span class="b num" style="min-width:74px">${money(x.budget)}</span><input type="range" min="${FUNDS[x.div || 'pl'][0]}" max="${FUNDS[x.div || 'pl'][1]}" step="${FUNDS[x.div || 'pl'][2]}" value="${x.budget}" data-ch="bud" aria-label="Transfer budget in millions"></label>` : '<p class="muted">Sign anyone, whatever they cost.</p>'}</div>
     ${x.mode === 'budget' ? `<div><div class="meter"><i class="${left() < 0 ? 'over' : ''}" style="width:${Math.min(100, pct)}%"></i></div><p class="sm num" style="margin-top:5px">${money(+spent().toFixed(1))} spent, <b class="${left() < 0 ? 'bad' : ''}">${left() < 0 ? money(-left()) + ' over' : money(left()) + ' left'}</b></p></div>` : ''}<p class="sm num">${sq.length} of 18–25 players: ${c.GK} GK, ${c.DEF} DEF, ${c.MID} MID, ${c.ATT} ATT</p>${sq.length && iss.length ? `<div class="note">${ticks(iss.map((i) => i.t))}</div>` : ''}<div class="row wrap"><button class="btn sml" ${act('fill')}>Fill the gaps for me</button>${sq.length ? `<button class="btn sml dang" ${act('clearsq')}>Empty squad</button>` : ''}</div></div>
     <div class="tabs">${vw.map(([k, l]) => `<button ${act('sv', k)} ${F.view === k ? 'aria-current="true"' : ''}>${l}</button>`).join('')}</div>
     ${
       F.view === 'market'
-        ? `<div class="card"><div class="filters"><input class="inp w" type="search" placeholder="Search name or country" value="${esc(F.q)}" data-in="fq" aria-label="Search players" autocomplete="off">${fs('pos', [['', 'Any position'], ['DEF', 'All defenders'], ['MID', 'All midfielders'], ['ATT', 'All attackers'], ...POS.map((p) => [p, POS_NAME[p]])], 'Position')}${fs('club', [['', 'Any club'], ...D.clubs.map((c) => [c.id, c.name + (c.id === x.removed ? ' (leaving)' : '')])], 'Club')}${fs(
+        ? `<div class="card"><div class="filters"><input class="inp w" type="search" placeholder="Search name or country" value="${esc(F.q)}" data-in="fq" aria-label="Search players" autocomplete="off">${fs('pos', [['', 'Any position'], ['DEF', 'All defenders'], ['MID', 'All midfielders'], ['ATT', 'All attackers'], ...POS.map((p) => [p, POS_NAME[p]])], 'Position')}${fs('lg', [['', 'All leagues'], ...leagueList()], 'League')}${fs(
+            'club',
+            [
+              ['', 'Any club'],
+              ...[...everyone().clubs.values()]
+                .filter((c) => !F.lg || c.lg === F.lg)
+                .sort((a, b) => a.name.localeCompare(b.name))
+                .map((c) => [c.id, c.name + (c.id === x.removed ? ' (leaving)' : '')]),
+            ],
+            'Club',
+          )}${fs(
             'min',
             [
               [0, 'Any rating'],
@@ -538,6 +586,8 @@ export function setupView() {
               [80, '80+'],
               [75, '75+'],
               [70, '70+'],
+              [65, '65+'],
+              [60, '60+'],
             ],
             'Minimum rating',
           )}${fs(
@@ -554,6 +604,7 @@ export function setupView() {
             'val',
             [
               [0, 'Any value'],
+              [1, 'Up to £1m'],
               [5, 'Up to £5m'],
               [15, 'Up to £15m'],
               [30, 'Up to £30m'],

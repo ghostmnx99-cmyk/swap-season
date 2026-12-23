@@ -1,7 +1,8 @@
 // Building the club: the stadium, the training ground, the medical team and the scouts.
 // Paid for from the club fund (gate money and prize money), which is separate from transfer money.
 import { YOU } from './season.js';
-import { clamp } from './career.js';
+import { divOf } from './world.js';
+import { clamp, purse } from './career.js';
 
 export const TOP = 5;
 /** [name, what each level does] Every number here is used by the game. */
@@ -29,8 +30,9 @@ export const PARTS = {
 };
 /** Cost in millions and building time in matchdays for levels one to five. */
 export const COST = [12, 22, 36, 55, 80];
+export const costOf = (G, k) => purse(G, COST[house(G).lv[k]]);
 export const TIME = [3, 4, 6, 8, 10];
-export const house = (G) => (G.car.club ||= { fund: 15, lv: { std: 0, trn: 0, med: 0, sct: 0 }, job: null });
+export const house = (G) => (G.car.club ||= { fund: purse(G, 15), lv: { std: 0, trn: 0, med: 0, sct: 0 }, job: null });
 export const level = (G, k) => G.car?.club?.lv[k] || 0;
 export const earn = (G, v) => {
   const h = house(G);
@@ -40,7 +42,7 @@ export function buildCheck(G, k) {
   const h = house(G);
   if (h.lv[k] >= TOP) return 'Nothing left to improve';
   if (h.job) return 'The builders are busy';
-  if (h.fund < COST[h.lv[k]]) return 'Not enough in the club fund';
+  if (h.fund < costOf(G, k)) return 'Not enough in the club fund';
   return '';
 }
 export function build(G, k) {
@@ -48,7 +50,7 @@ export function build(G, k) {
   if (w) return w;
   const h = house(G);
   const l = h.lv[k];
-  earn(G, -COST[l]);
+  earn(G, -costOf(G, k));
   h.job = { k, left: TIME[l], of: TIME[l] };
   return '';
 }
@@ -60,11 +62,12 @@ export function shift(G, v) {
   earn(G, v);
   return true;
 }
-export const gate = (G) => +((1 + (G.car.fans - 40) * 0.02) * (1 + 0.15 * level(G, 'std'))).toFixed(1);
+const crowd = (G) => (1 + (G.car.fans - 40) * 0.02) * (1 + 0.15 * level(G, 'std'));
+export const gate = (G) => +(clamp(crowd(G), 0.4, 5) * divOf(G).cash).toFixed(1) || 0.1;
 /** After a league matchday: gate money, and the builders get on with it. */
 export function houseRound(G, f) {
   const h = house(G);
-  if (f.h === YOU) earn(G, clamp(gate(G), 0.4, 5));
+  if (f.h === YOU) earn(G, gate(G));
   if (h.job && --h.job.left <= 0) {
     h.lv[h.job.k]++;
     G.news.push({

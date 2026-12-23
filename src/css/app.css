@@ -903,10 +903,12 @@ td.ps {
 .z-ucl td.ps {
   border-left-color: #2f7de0;
 }
-.z-uel td.ps {
+.z-uel td.ps,
+.z-po td.ps {
   border-left-color: #f08c1c;
 }
-.z-uecl td.ps {
+.z-uecl td.ps,
+.z-up td.ps {
   border-left-color: #1c9e7a;
 }
 .z-rel td.ps {
@@ -1501,9 +1503,10 @@ details .ach li {
   gap: 11px;
   text-align: left;
   border-radius: var(--r2);
-  padding: 11px;
+  padding: 11px 9px;
   min-height: 62px;
   font-weight: 600;
+  font-size: 0.93rem;
   line-height: 1.2;
   border: 1px solid var(--line);
   background: var(--card);

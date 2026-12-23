@@ -7,8 +7,9 @@ import { hash } from './rng.js';
 import { hydrate, audit, YOU } from './season.js';
 import { openChapter } from './chapters.js';
 import { startCups } from './cups.js';
+import { addWorld } from './world.js';
 import { startCareer, potential } from './career.js';
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 const DB = 'swap-season';
 const STORE = 'games';
 const LS = 'swap-season:';
@@ -33,6 +34,12 @@ export const MIGRATIONS = {
     hydrate(g);
     openChapter(g);
     return g;
+  },
+  // version 5 added the other divisions and four leagues abroad. Nothing in your own league changes.
+  4: (g) => {
+    hydrate(g);
+    addWorld(g, g.start === 'today');
+    return hydrate(g);
   },
 };
 export class SaveError extends Error {}

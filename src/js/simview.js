@@ -3,7 +3,8 @@ import { A, on, act, esc, render, toast, seg, cb, cname, nm2, pbtn, pface, ticks
 import { YOU, table, ord, roundDate, squadOf } from './season.js';
 import { ORDERS, autoRound, digest, reasonsToStop, covers } from './autopilot.js';
 import { bigName, isBig } from './chapters.js';
-import { board, fans, mor, GOALS } from './career.js';
+import { lastMd } from './world.js';
+import { board, fans, mor, goalText } from './career.js';
 import { mailItem, mood, moral } from './careerview.js';
 import { chapterCard, offerCard } from './chapterview.js';
 import { arcCard } from './arcview.js';
@@ -66,7 +67,7 @@ async function run(far) {
   const G = A.G;
   const S = A.sim;
   if (S.running || G.over || G.live) return;
-  const s = { to: G.ch?.now?.to ?? 38, month: roundDate(G, G.round).slice(0, 7) };
+  const s = { to: G.ch?.now?.to ?? lastMd(G), month: roundDate(G, G.round).slice(0, 7) };
   Object.assign(S, { running: true, halt: false, why: [], said: '', far });
   render();
   while (!G.over && !S.halt) {
@@ -90,7 +91,7 @@ async function run(far) {
 
 const row = (f) => {
   const s = f.h === YOU ? 0 : 1;
-  return `<li><button class="srow" ${act('report', f.i)}><span class="res ${f.rev.res}">${f.rev.res}</span>${cb(other(f), 'bdg s')}<span class="grow ell">${nm2(other(f))} <small class="muted">${f.cup ? cupName(cupOf(A.G, f)) : s ? 'away' : 'home'}</small></span><b class="num">${f.sc[s]}–${f.sc[1 - s]}</b><small class="muted num">MD ${f.r}</small></button></li>`;
+  return `<li><button class="srow" ${act('report', f.i)}><span class="res ${f.rev.res}">${f.rev.res}</span>${cb(other(f), 'bdg s')}<span class="grow ell">${nm2(other(f))} <small class="muted">${f.cup ? cupName(cupOf(A.G, f)) : s ? 'away' : 'home'}</small></span><b class="num">${f.sc[s]}–${f.sc[1 - s]}</b><small class="muted num">${f.cup === 'po' ? '' : `MD ${f.r}`}</small></button></li>`;
 };
 /** The questions waiting for you, one card each. */
 function needs(G, S) {
@@ -150,7 +151,7 @@ export function simView() {
   const go = G.over
     ? `<button class="btn p big" ${act('tab', 'end')}>See how the season ended</button>`
     : S.running
-      ? `<div class="row"><button class="btn p big" ${act('simStop')}>Stop here</button><span class="muted" role="status" id="simt">Matchday ${G.round}</span></div>`
+      ? `<div class="row"><button class="btn p big" ${act('simStop')}>Stop here</button><span class="muted" role="status" id="simt">${G.round > lastMd(G) ? 'Play-offs' : `Matchday ${G.round}`}</span></div>`
       : `<div class="fars"><button class="btn" ${act('sim', 'day')}>This matchday</button>${far.map(([k, v]) => `<button class="btn ${k === 'chapter' ? 'p' : ''}" ${act('sim', k)}>${v[0]}</button>`).join('')}</div>`;
   const move = d.pos0 - d.pos;
   const over = any
@@ -183,7 +184,7 @@ export function simView() {
           null,
         )}</div>`
       : ''
-  }<p class="sm muted" style="margin-top:12px">Season target: ${esc(GOALS[G.car.goal])}.</p></div>`;
+  }<p class="sm muted" style="margin-top:12px">Season target: ${esc(goalText(G))}.</p></div>`;
   const next = !G.over && nextFx(G);
   return `<div class="stack simv"><div class="hd"><h1>${any ? `Matchday${any > 1 ? 's' : ''} ${d.list[0].r}${any > 1 ? ` to ${d.list.at(-1).r}` : ''}` : 'Simulate ahead'}</h1><button class="btn" ${act('tab', G.over ? 'end' : 'hub')} ${S.running ? 'disabled' : ''}>Back to your season</button></div>
   ${any ? over : `<p>Your assistant takes the team. You see every result, and he stops when he needs you.</p>`}

@@ -5,6 +5,7 @@ import { strength, xgoals, xiList } from './team.js';
 import { winOdds } from './control.js';
 import { LIVE, NOW, HAND, reward } from './aces.js';
 import { board, fans } from './career.js';
+import { lastMd } from './world.js';
 
 /** [last matchday, name] */
 const PLAN = [
@@ -17,6 +18,56 @@ const PLAN = [
   [34, 'The run-in'],
   [38, 'The final four'],
 ];
+const LONG = [6, 11, 17, 23, 29, 35, 41, 46].map((r, i) => [r, i === 7 ? 'The final five' : PLAN[i][1]]);
+const planOf = (G) => (lastMd(G) > 38 ? LONG : PLAN);
+/** Rivalries by club name, for the clubs that have no three-letter code of their own. */
+const RIVALS = `Southampton/Portsmouth/South Coast derby
+Cardiff City/Swansea City/South Wales derby
+Wolverhampton Wanderers/West Bromwich Albion/Black Country derby
+Blackburn Rovers/Burnley/East Lancashire derby
+Sheffield United/Sheffield Wednesday/Steel City derby
+Barnsley/Sheffield Wednesday/South Yorkshire derby
+Barnsley/Rotherham United/South Yorkshire derby
+Rotherham United/Sheffield Wednesday/South Yorkshire derby
+Doncaster Rovers/Rotherham United/South Yorkshire derby
+Doncaster Rovers/Barnsley/South Yorkshire derby
+Bristol City/Bristol Rovers/Bristol derby
+Bristol City/Cardiff City/Severnside derby
+Millwall/West Ham United/Dockers derby
+Birmingham City/Aston Villa/Second City derby
+Birmingham City/Wolverhampton Wanderers/West Midlands derby
+Birmingham City/West Bromwich Albion/West Midlands derby
+Aston Villa/West Bromwich Albion/West Midlands derby
+Aston Villa/Wolverhampton Wanderers/West Midlands derby
+Bolton Wanderers/Wigan Athletic/North West derby
+Preston North End/Blackpool/West Lancashire derby
+Preston North End/Blackburn Rovers/Lancashire derby
+Milton Keynes Dons/AFC Wimbledon/A fixture with history
+Luton Town/Watford/Beds–Herts derby
+Oxford United/Reading/Thames Valley derby
+Cambridge United/Peterborough United/Cambridgeshire derby
+Huddersfield Town/Bradford City/West Yorkshire derby
+Leeds United/Huddersfield Town/West Yorkshire derby
+Leeds United/Bradford City/West Yorkshire derby
+Norwich City/Ipswich Town/East Anglian derby
+Derby County/Nottingham Forest/East Midlands derby
+Leicester City/Nottingham Forest/East Midlands derby
+Derby County/Leicester City/East Midlands derby
+Notts County/Mansfield Town/Nottinghamshire derby
+Notts County/Nottingham Forest/Nottingham derby
+Stoke City/Port Vale/Potteries derby
+Middlesbrough/Sunderland/Tees–Wear derby
+Charlton Athletic/Millwall/South London derby
+Queens Park Rangers/Fulham/West London derby
+Queens Park Rangers/Chelsea/West London derby
+Plymouth Argyle/Exeter City/Devon derby
+Lincoln City/Grimsby Town/Lincolnshire derby
+Stockport County/Manchester City/Greater Manchester derby
+Swindon Town/Oxford United/A420 derby
+Leyton Orient/West Ham United/East London derby
+Wycombe Wanderers/Reading/Thames Valley derby`
+  .split('\n')
+  .map((x) => x.split('/'));
 const DERBY = {
   'ARS-TOT': 'North London derby',
   'EVE-LIV': 'Merseyside derby',
@@ -39,7 +90,10 @@ export const PAY = [
 const mine = (f) => f.h === YOU || f.a === YOU;
 const rival = (f) => (f.h === YOU ? f.a : f.h);
 const real = (G, id) => (id === YOU ? G.clubs[YOU].orig : id);
-export const derby = (G, f) => DERBY[[real(G, f.h), real(G, f.a)].sort().join('-')] || '';
+export const derby = (G, f) =>
+  DERBY[[real(G, f.h), real(G, f.a)].sort().join('-')] ||
+  RIVALS.find((x) => [f.h, f.a].every((id) => x.slice(0, 2).includes(G.clubs[id].name)))?.[2] ||
+  '';
 const fixtures = (G, a, b) => G.fx.filter((f) => mine(f) && f.r >= a && f.r <= b);
 const played = (G, c) => fixtures(G, c.from, c.to).filter((f) => f.rev);
 
@@ -95,11 +149,12 @@ function targets(G, list, big) {
 /** Start the chapter that covers this matchday, if none is running. */
 export function openChapter(G) {
   const S = (G.ch ||= { now: null, hist: [], aces: [], offer: null });
-  if (S.now || G.over || G.round > 38) return S;
-  let i = PLAN.findIndex((p) => p[0] >= G.round);
+  if (S.now || G.over || G.round > lastMd(G)) return S;
+  const plan = planOf(G);
+  let i = plan.findIndex((p) => p[0] >= G.round);
   // joining late: too few matches left for a fair target, so run on into the next one
-  if (i < PLAN.length - 1 && PLAN[i][0] - G.round < 2) i++;
-  const [to, name] = PLAN[i];
+  if (i < plan.length - 1 && plan[i][0] - G.round < 2) i++;
+  const [to, name] = plan[i];
   const list = fixtures(G, G.round, to).filter((f) => !f.sc);
   if (!list.length) return S;
   const big = bigMatch(G, list);
@@ -182,7 +237,7 @@ export function chapterRound(G, r) {
     S.offer.list = draw(G, PAY[lv].of, S.aces);
   }
   S.now = null;
-  if (r < 38) openChapter(G);
+  if (r < lastMd(G)) openChapter(G);
 }
 
 function draw(G, n, held) {

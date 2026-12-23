@@ -20,6 +20,7 @@ import {
   onTop,
   acesBtn,
   through,
+  aggOf,
 } from './matchview.js';
 
 const PACE = 55;
@@ -165,7 +166,8 @@ export function quickUpdate(L) {
   );
   slot(
     'lv-clk',
-    L.stage === 'pre' ? 'Ready' : M.so ? 'Pens' : L.stop === 'ht' ? 'HT' : L.stop === 'et' ? 'ET' : mn(M.min),
+    (L.stage === 'pre' ? 'Ready' : M.so ? 'Pens' : L.stop === 'ht' ? 'HT' : L.stop === 'et' ? 'ET' : mn(M.min)) +
+      aggOf(M),
   );
   $('#lv-pct').style.width = through(M) + '%';
   slot('lv-sc', scorers(M));

@@ -21,6 +21,7 @@ import {
   $,
 } from './ui.js';
 import { YOU, buildMatch, commit, playRound, table, zone, roundFx } from './season.js';
+import { divOf } from './world.js';
 import { fxAt, nextFx, cupDone, dueCup } from './cups.js';
 import { shootBox } from './shootview.js';
 import { FORMATIONS } from './team.js';
@@ -46,10 +47,13 @@ import { missionDone } from './rescueview.js';
 const SPEED = { slow: 1500, normal: 750, fast: 240 };
 const RATE = { slow: 0.8, normal: 1, fast: 1.4 };
 const HT = 'Half-time. Look at the numbers and make your changes.';
-const ET = 'Level after ninety minutes, so there are thirty more to play. Who still has the legs for it?';
+const ET = (M) =>
+  `Level ${M.agg ? 'on aggregate ' : ''}after ninety minutes, so there are thirty more to play. Who still has the legs for it?`;
+/** The score over both legs, for the second leg of a play-off. */
+export const aggOf = (M) => (M.agg ? ` · ${M.score.map((x, i) => x + M.agg[i]).join('–')} agg` : '');
 /** 46 and 190 are the two breaks. */
 const atBreak = (M) => M.min === 46 || M.min === 190;
-const breakSay = (M) => (M.min === 46 ? HT : M.min === 190 ? ET : '');
+const breakSay = (M) => (M.min === 46 ? HT : M.min === 190 ? ET(M) : '');
 /** Minutes of football still to come, and how far along we are. */
 export const through = (M) => Math.min(100, (M.mo.length / (M.et ? M.et + 30 : M.end)) * 100);
 let timer = null;
@@ -235,7 +239,7 @@ function after(ev, hold = 0) {
   } else if (ev.some((e) => e.t === 'et')) {
     play('whistle');
     L.paused = true;
-    L.stop = ET;
+    L.stop = ET(L.M);
     L.tab = 'plan';
   } else if (L.M.mg?.life) {
     // injuries and red cards have already asked for a decision
@@ -853,7 +857,7 @@ const league = (L) => {
   const G = A.G;
   const m = new Map([[L.f, L.M.score], ...L.others.map((x) => [x.f, x.M.score])]);
   const T = table({ order: G.order, inherit: G.inherit, fx: G.fx.map((f) => (m.has(f) ? { ...f, sc: m.get(f) } : f)) });
-  return `<ul class="li">${L.others.map((x) => `<li class="fx" style="border-top:0;padding:4px 0;min-height:34px"><span class="h ell">${nm2(x.f.h)}</span><span class="sc num">${x.M.score.join('–')}</span><span class="ell">${nm2(x.f.a)}</span></li>`).join('')}</ul><h3 style="margin:16px 0 6px">Table as it stands</h3><table><tbody>${T.map((t) => `<tr class="${t.id === YOU ? 'you ' : ''}z-${zone(t.pos)}"><td class="ps">${t.pos}</td><td class="t">${nm2(t.id)}</td><td>${t.gd > 0 ? '+' : ''}${t.gd}</td><td class="b">${t.pts}</td></tr>`).join('')}</tbody></table>`;
+  return `<ul class="li">${L.others.map((x) => `<li class="fx" style="border-top:0;padding:4px 0;min-height:34px"><span class="h ell">${nm2(x.f.h)}</span><span class="sc num">${x.M.score.join('–')}</span><span class="ell">${nm2(x.f.a)}</span></li>`).join('')}</ul><h3 style="margin:16px 0 6px">Table as it stands</h3><table><tbody>${T.map((t) => `<tr class="${t.id === YOU ? 'you ' : ''}z-${zone(t.pos, divOf(A.G))}"><td class="ps">${t.pos}</td><td class="t">${nm2(t.id)}</td><td>${t.gd > 0 ? '+' : ''}${t.gd}</td><td class="b">${t.pts}</td></tr>`).join('')}</tbody></table>`;
 };
 function assistant(L) {
   const M = L.M;
@@ -985,7 +989,8 @@ function parts(L) {
     more: itools,
     live: { ...rest, tk: `${vd}${pre ? '' : rest.tk}` },
     tab,
-    clock: pre ? 'Ready' : M.so ? 'Pens' : atBreak(M) && L.paused ? (M.min === 46 ? 'HT' : 'ET') : mn(M.min),
+    clock:
+      (pre ? 'Ready' : M.so ? 'Pens' : atBreak(M) && L.paused ? (M.min === 46 ? 'HT' : 'ET') : mn(M.min)) + aggOf(M),
     pct: through(M),
     ctl: mom
       ? '<p class="muted">The match is stopped while you decide.</p>'

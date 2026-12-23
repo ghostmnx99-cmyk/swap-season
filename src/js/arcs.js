@@ -2,7 +2,8 @@
 // matches. One at a time. What happens is decided by your real results and team sheets.
 import { rng, hash } from './rng.js';
 import { YOU, squadOf, unavailable } from './season.js';
-import { mor, team, board, fans, cash, myFx, uplift, lastRes } from './career.js';
+import { mor, team, board, fans, cash, myFx, uplift, lastRes, purse } from './career.js';
+import { lastMd } from './world.js';
 
 const P = (G, a) => G.players[a.p];
 const side = (f) => (f.h === YOU ? 0 : 1);
@@ -125,8 +126,8 @@ export const ARCS = {
     text: () =>
       'Over lunch, the chairman leans across the table. Win your next few and there is money in it for the team.',
     opts: [
-      ['Two wins from three, for £8m', 'Lose the bet and the board are a little less patient', goal(2, 3)],
-      ['All three, for £20m', 'Brave. The board will remember if you miss', goal(3, 3)],
+      ['Two wins from three', 'Lose the bet and the board are a little less patient', goal(2, 3)],
+      ['All three, for much more', 'Brave. The board will remember if you miss', goal(3, 3)],
       [
         'Politely decline',
         'Finish your soup',
@@ -139,7 +140,7 @@ export const ARCS = {
     count: (G, a) => mine(G, a).filter((f) => f.rev.res === 'W').length,
     what: (G, a) => `Win ${a.n} of the next ${a.within}`,
     win: (G, a) => {
-      const v = a.n === 3 ? 20 : 8;
+      const v = purse(G, a.n === 3 ? 20 : 8);
       cash(G, v);
       board(G, 4);
       xp(G, 30);
@@ -351,10 +352,10 @@ export function arcNow(G) {
 const close = (G, a, title, text, ok) => {
   G.car.arc = null;
   G.car.arcNext = G.round + 2;
-  G.car.tales = [{ s: G.car.season, r: Math.min(38, G.round), t: title, x: text, ok }, ...(G.car.tales || [])].slice(
-    0,
-    12,
-  );
+  G.car.tales = [
+    { s: G.car.season, r: Math.min(lastMd(G), G.round), t: title, x: text, ok },
+    ...(G.car.tales || []),
+  ].slice(0, 12);
   return { title, text, ok };
 };
 /** Take a side. Returns what happened when that settles it, or null when the story goes on. */

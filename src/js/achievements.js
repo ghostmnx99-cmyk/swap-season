@@ -2,6 +2,7 @@
 import { YOU, roundFx } from './season.js';
 import { autoPick } from './team.js';
 import { seasonName } from './career.js';
+import { lastMd } from './world.js';
 
 // --- achievements -------------------------------------------------------------
 const evs = (f, s, t) => f.ev.filter((e) => e[0] === t && e[2] === s);
@@ -97,16 +98,20 @@ export const ACH = {
   obj: ['Job done', 'Meet the board’s target'],
   euro: ['Passport ready', 'Qualify for Europe'],
   champ: ['Champions', 'Win the Premier League'],
-  inv: ['Invincible', 'Go a whole 38-match season unbeaten'],
+  inv: ['Invincible', 'Go a whole league season unbeaten'],
   hund: ['Centurions', 'Reach 100 points'],
   escape: ['Great escape', 'Survive after being bottom in the second half of the season'],
-  dyn: ['Dynasty', 'Win the title twice'],
+  dyn: ['Dynasty', 'Win the Premier League twice'],
+  promo: ['Going up', 'Win promotion'],
+  wemb: ['Hard way up', 'Win promotion through the play-offs'],
+  efl: ['Trophy at the bottom of the bus', 'Win the Championship or League One'],
+  climb: ['The long climb', 'Take one club from League One to the Premier League'],
   vet: ['Part of the furniture', 'Complete five seasons'],
 };
 export const dist = (h) => Math.hypot((h.x - 50) * 0.68, h.y) * 1.0936;
 export function give(G, k, out) {
   if (!G.car.ach[k]) {
-    G.car.ach[k] = `${seasonName(G)}, matchday ${Math.min(38, G.round - 1)}`;
+    G.car.ach[k] = `${seasonName(G)}, matchday ${Math.min(lastMd(G), G.round - 1)}`;
     out.push(k);
   }
 }

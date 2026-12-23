@@ -3,19 +3,23 @@ import { A, on, act, esc, render, sel, ovr, cb, cname, money, pbtn, toast, ask, 
 import { YOU, GONE, squadOf, askingPrice, buyCheck, buy, sell, sellCheck, sellOffer, winOpen } from './season.js';
 import { POS, POS_NAME } from './team.js';
 import { tab, tabs } from './league.js';
+import { farPlayers, leagueOf, leagueList, divKey } from './world.js';
 
 export const winText = (G) => (G.jan.state === 'summer' ? '1 September' : '1 February');
 const plain = (s) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
 // --- transfers ------------------------------------------------------------
-const mf = { q: '', pos: '', club: '', sort: 'ovr', n: 30 };
+const mf = { q: '', pos: '', lg: '', club: '', sort: 'ovr', n: 30 };
 const mList = () => {
   const G = A.G;
   const q = plain(mf.q.trim());
-  const l = G.plist
+  const at = {}; // which league each club is in
+  const inLg = (p) => (at[p.c] ??= p.c === GONE ? divKey(G) : leagueOf(G, p.c)) === mf.lg;
+  const l = [...G.plist, ...farPlayers(G)]
     .filter(
       (p) =>
         p.c !== YOU &&
         (!q || plain(p.n).includes(q) || plain(p.f).includes(q)) &&
+        (!mf.lg || inLg(p)) &&
         (!mf.club || p.c === mf.club) &&
         (!mf.pos || p.pos.includes(mf.pos)) &&
         (mf.sort !== 'can' || !buyCheck(G, p)),
@@ -27,7 +31,7 @@ const mList = () => {
     .slice(0, mf.n)
     .map((p) => {
       const w = buyCheck(G, p);
-      return `<li class="pl">${cb(p.c === GONE ? p.xo || G.gone?.id : p.c)}<div class="grow">${pbtn(p)}<div class="sm muted">${p.pos.join(', ')} · ${natAge(p)}${p.c === GONE ? ' · club outside the league' : ''}</div>${w ? `<div class="sm warn">${esc(w)}</div>` : ''}</div><div style="text-align:right">${ovr(p.ovr)}<div class="sm num">${money(askingPrice(G, p))}</div></div><button class="btn sml ${w ? '' : 'p'}" ${w ? 'disabled' : ''} ${act('buy', p.id)}>Sign</button></li>`;
+      return `<li class="pl">${cb(p.c === GONE ? p.xo || G.gone?.id : p.c)}<div class="grow">${pbtn(p)}<div class="sm muted">${p.pos.join(', ')} · ${natAge(p)}${p.c === GONE ? ' · club outside the league' : ''}</div><div class="sm muted ell">${p.c === GONE ? '' : esc(cname(p.c))}</div>${w ? `<div class="sm warn">${esc(w)}</div>` : ''}</div><div style="text-align:right">${ovr(p.ovr)}<div class="sm num">${money(askingPrice(G, p))}</div></div><button class="btn sml ${w ? '' : 'p'}" ${w ? 'disabled' : ''} ${act('buy', p.id)}>Sign</button></li>`;
     })
     .join(
       '',
@@ -45,6 +49,12 @@ on({
   mp: (v) => {
     mf.pos = v;
     mRef();
+  },
+  ml: (v) => {
+    mf.lg = v;
+    mf.club = '';
+    mf.n = 30;
+    render();
   },
   mc: (v) => {
     mf.club = v;
@@ -124,18 +134,18 @@ export function marketView() {
           ],
           mf.sort,
           'Sort',
-        )}<div style="grid-column:1/-1">${sel(
+        )}${sel('ml', [['', 'All leagues'], ...leagueList()], mf.lg, 'League')}${sel(
           'mc',
           [
             ['', 'Any club'],
-            ...G.order
-              .filter((x) => x !== YOU)
+            ...[...G.order, ...Object.keys(G.far?.clubs || {})]
+              .filter((x) => x !== YOU && (!mf.lg || leagueOf(G, x) === mf.lg))
               .map((x) => [x, cname(x)])
               .sort((a, b) => a[1].localeCompare(b[1])),
           ],
           mf.club,
           'Club',
-        )}</div></div><div id="mlist" style="margin-top:10px">${mList()}</div><p class="sm muted" style="margin-top:10px">Clubs ask for 25% above our estimated value.</p>`
+        )}</div><div id="mlist" style="margin-top:10px">${mList()}</div><p class="sm muted" style="margin-top:10px">Clubs ask for 25% above our estimated value.</p>`
       : open && k === 'sell'
         ? `<ul>${sq
             .map((p) => {

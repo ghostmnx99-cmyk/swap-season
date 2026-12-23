@@ -44,7 +44,7 @@ const ver = `${day}-${createHash('sha1')
 const app = raw.replaceAll('@@V@@', ver);
 const html = `<!DOCTYPE html>
 <html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Swap Season 26/27</title>
-<meta name="description" content="Manage a Premier League club from the touchline, one match at a time."><meta name="theme-color" content="#14603d"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Swap Season"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="format-detection" content="telephone=no">
+<meta name="description" content="Manage a club in the Premier League, the Championship or League One from the touchline, one match at a time."><meta name="theme-color" content="#14603d"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Swap Season"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="format-detection" content="telephone=no">
 <script>if(/^http/.test(location.protocol))document.write('<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><link rel="icon" type="image/png" href="icons/icon-192.png">')</script>
 <style>${fonts}${css}</style></head><body><div id="app"></div><noscript>This game needs JavaScript.</noscript><script type="text/plain" id="worker-src">${worker}</script><script>${app}</script></body></html>`;
 fs.mkdirSync('docs/icons', { recursive: true });

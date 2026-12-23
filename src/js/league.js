@@ -19,6 +19,7 @@ import {
   status,
   natAge,
 } from './ui.js';
+import { DIV, PLAYABLE, LEAGUES, divKey, divTable, leagueOf, lastMd } from './world.js';
 import { YOU, GONE, squadOf, table, zone, ord, leaders, avg, unavailable, curRound, roundFx } from './season.js';
 import { POS } from './team.js';
 import { editor } from './editor.js';
@@ -59,30 +60,54 @@ on({
     const sq = squadOf(G, id)
       .slice()
       .sort((a, b) => POS.indexOf(a.pos[0]) - POS.indexOf(b.pos[0]) || b.ovr - a.ovr);
-    const t = table(G).find((x) => x.id === id);
-    if (!t) return;
+    const k = leagueOf(G, id);
+    const t = (DIV[k] && G.w ? divTable(G, k) : table(G)).find((x) => x.id === id);
     dialog(
       c.name,
-      `<div class="row">${cb(id, 'bdg l')}<div><p>${esc(c.std)}</p><p class="muted">Manager: ${esc(c.mgr)}</p><p class="muted">${t.p ? `${ord(t.pos)}, ${t.pts} points` : 'Season not started'}</p></div></div><ul style="margin-top:14px">${sq.map((p) => `<li class="pl"><span class="ptag">${p.pos[0]}</span><div class="grow">${pbtn(p)}<div class="sm muted">${natAge(p)}${status(p, curRound(G)) ? ` · <span class="bad">${status(p, curRound(G))}</span>` : ''}</div></div>${ovr(p.ovr)}<span class="sm num">${money(p.val)}</span></li>`).join('')}</ul>`,
+      `<div class="row">${cb(id, 'bdg l')}<div><p>${esc(c.std)}</p>${/^their /.test(c.mgr || 'their ') ? '' : `<p class="muted">Manager: ${esc(c.mgr)}</p>`}<p class="muted">${[k && k !== divKey(G) ? LEAGUES[k] : '', t ? (t.p ? `${ord(t.pos)}, ${t.pts} points` : 'Season not started') : ''].filter(Boolean).join(': ')}</p></div></div><ul style="margin-top:14px">${sq.map((p) => `<li class="pl"><span class="ptag">${p.pos[0]}</span><div class="grow">${pbtn(p)}<div class="sm muted">${natAge(p)}${!p.far && status(p, curRound(G)) ? ` · <span class="bad">${status(p, curRound(G))}</span>` : ''}</div></div>${ovr(p.ovr)}<span class="sm num">${money(p.val)}</span></li>`).join('')}</ul>`,
     );
   },
 });
 // --- table, fixtures, stats ----------------------------------------------
 export function tableView() {
   const G = A.G;
-  const v = tab('ven', '');
-  const T = table(G, 38, v);
-  return `<div class="stack"><div class="hd"><h1>Table</h1><div style="min-width:240px">${seg(
-    'ven',
-    [
-      ['', 'All'],
-      ['h', 'Home'],
-      ['a', 'Away'],
-    ],
-    v,
-    'Matches counted',
-  )}</div></div><div class="card tw" style="padding:8px 10px"><table><thead><tr><th class="t">#</th><th class="t">Club</th><th>P</th><th class="hs">W</th><th class="hs">D</th><th class="hs">L</th><th class="hs">GF</th><th class="hs">GA</th><th>GD</th><th>Pts</th><th class="t">Form</th></tr></thead><tbody>${T.map((t) => `<tr class="${t.id === YOU ? 'you ' : ''}${v ? '' : 'z-' + zone(t.pos)}"><td class="ps">${t.pos}</td><td class="t" style="max-width:0;width:100%;min-width:104px">${clubCell(t.id)}</td><td>${t.p}</td><td class="hs">${t.w}</td><td class="hs">${t.d}</td><td class="hs">${t.l}</td><td class="hs">${t.gf}</td><td class="hs">${t.ga}</td><td>${t.gd > 0 ? '+' : ''}${t.gd}</td><td class="b">${t.pts}</td><td class="t">${formPills(t.form)}</td></tr>`).join('')}</tbody></table></div>
-  <div class="key"><span><i style="background:#2370cd"></i>Champions League (1–4)</span><span><i style="background:#f08c1c"></i>Europa League (5–6)</span><span><i style="background:#1c9e7a"></i>Conference League (7)</span><span><i style="background:#d5433f"></i>Relegation (18–20)</span></div><p class="sm muted">Level on points: goal difference, then goals scored, then head-to-head points, then head-to-head away goals. Sixth and seventh place assume the domestic cups are won by clubs already in Europe.${G.start === 'today' && !G.inherit ? ` You started on 0, so results ${esc(G.gone.name)} had before the swap count only for their opponents.` : ''}</p>${posChart(G)}</div>`;
+  const k = tab('tdiv', divKey(G));
+  const own = k === divKey(G);
+  const d = DIV[k];
+  const v = own ? tab('ven', '') : '';
+  const T = own ? table(G, 99, v) : divTable(G, k);
+  const N = d.size;
+  const key = d.up
+    ? [
+        ['#1c9e7a', `Promoted (1–${d.up})`],
+        ['#f08c1c', `Play-offs (${d.up + 1}–${d.po})`],
+        ['#d5433f', `Relegation (${N - d.drop + 1}–${N})`],
+      ]
+    : [
+        ['#2370cd', 'Champions League (1–4)'],
+        ['#f08c1c', 'Europa League (5–6)'],
+        ['#1c9e7a', 'Conference League (7)'],
+        ['#d5433f', 'Relegation (18–20)'],
+      ];
+  return `<div class="stack"><div class="hd"><h1>Table</h1>${
+    own
+      ? `<div style="min-width:240px">${seg(
+          'ven',
+          [
+            ['', 'All'],
+            ['h', 'Home'],
+            ['a', 'Away'],
+          ],
+          v,
+          'Matches counted',
+        )}</div>`
+      : ''
+  }</div>${tabs(
+    'tdiv',
+    PLAYABLE.map((x) => [x, LEAGUES[x]]),
+    k,
+  )}<div class="card tw" style="padding:8px 10px"><table><thead><tr><th class="t">#</th><th class="t">Club</th><th>P</th><th class="hs">W</th><th class="hs">D</th><th class="hs">L</th><th class="hs">GF</th><th class="hs">GA</th><th>GD</th><th>Pts</th><th class="t">Form</th></tr></thead><tbody>${T.map((t) => `<tr class="${t.id === YOU ? 'you ' : ''}${v ? '' : 'z-' + zone(t.pos, d)}"><td class="ps">${t.pos}</td><td class="t" style="max-width:0;width:100%;min-width:132px">${clubCell(t.id)}</td><td>${t.p}</td><td class="hs">${t.w}</td><td class="hs">${t.d}</td><td class="hs">${t.l}</td><td class="hs">${t.gf}</td><td class="hs">${t.ga}</td><td>${t.gd > 0 ? '+' : ''}${t.gd}</td><td class="b">${t.pts}</td><td class="t">${formPills(t.form)}</td></tr>`).join('')}</tbody></table></div>
+  <div class="key">${key.map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join('')}</div><p class="sm muted">Level on points: goal difference, then goals scored, then head-to-head points, then head-to-head away goals. ${d.up ? 'The top two go up. The play-offs decide the third place.' : 'Sixth and seventh place assume the domestic cups are won by clubs already in Europe.'}${!own ? (G.w.res[k].real ? ' Results up to 22 December are real. Later ones are worked out from the strength of the squads.' : ' Results here are worked out from the strength of the squads.') : ''}${own && G.start === 'today' && !G.inherit ? ` You started on 0, so results ${esc(G.gone.name)} had before the swap count only for their opponents.` : ''}</p>${own ? posChart(G) : ''}</div>`;
 }
 on({
   ven: (v) => {
@@ -90,7 +115,7 @@ on({
     render();
   },
   fxr: (v) => {
-    A.tab.fxr = Math.max(1, Math.min(38, +v));
+    A.tab.fxr = Math.max(1, Math.min(lastMd(A.G), +v));
     render();
   },
   fxm: (v) => {
@@ -123,10 +148,10 @@ export function fixturesView() {
       .forEach((f) => (by[f.d.slice(0, 10)] ||= []).push(f));
     b = `<div class="row"><button class="btn" ${act('fxr', r - 1)} ${r < 2 ? 'disabled' : ''}>Earlier</button><div class="grow">${sel(
       'fxr',
-      Array.from({ length: 38 }, (_, i) => [i + 1, `Matchday ${i + 1}`]),
+      Array.from({ length: lastMd(G) }, (_, i) => [i + 1, `Matchday ${i + 1}`]),
       r,
       'Matchday',
-    )}</div><button class="btn" ${act('fxr', r + 1)} ${r > 37 ? 'disabled' : ''}>Later</button></div><div class="card">${Object.keys(
+    )}</div><button class="btn" ${act('fxr', r + 1)} ${r >= lastMd(G) ? 'disabled' : ''}>Later</button></div><div class="card">${Object.keys(
       by,
     )
       .map(

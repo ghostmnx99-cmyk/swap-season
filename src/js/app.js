@@ -5,6 +5,7 @@ import * as store from './store.js';
 import { A, on, act, esc, $, setRender, paint, dialog, closeDialog, toast, ic, cb } from './ui.js';
 import { badge } from './badge.js';
 import { YOU } from './season.js';
+import { lastMd } from './world.js';
 import { setupView, blankDraft } from './setup.js';
 import { preMatch } from './prematch.js';
 import { liveView, liveUpdate, liveMount, startLive, stopTimer } from './matchview.js';
@@ -78,7 +79,7 @@ const cur = () => (A.screen === 'hub' ? A.tab.main || 'hub' : '');
 const where = (k) => (cur() === k || (k === 'hub' && cur() === 'end') ? 'aria-current="page"' : '');
 const mail = (k) => (k === 'hub' && unread(A.G) ? `<span class="cnt">${unread(A.G)}</span>` : '');
 const theClub = () =>
-  `${cb(YOU)}<span>${esc(A.G.clubs[YOU].name)}<small>${A.G.over ? 'Season finished' : `Matchday ${A.G.round} of 38`}</small></span>`;
+  `${cb(YOU)}<span>${esc(A.G.clubs[YOU].name)}<small>${A.G.over ? 'Season finished' : A.G.round > lastMd(A.G) ? 'Play-offs' : `Matchday ${A.G.round} of ${lastMd(A.G)}`}</small></span>`;
 /** The bar along the top: always on phones, and on pages outside a season. */
 function head() {
   const G = A.G && !['home', 'saves', 'data', 'badges'].includes(A.screen);

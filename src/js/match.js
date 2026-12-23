@@ -16,9 +16,10 @@ const MAKE = { GK: 0.05, CB: 0.25, RB: 0.95, LB: 0.95, DM: 0.7, CM: 1.25, AM: 1.
 const FOUL = { GK: 0.15, CB: 1.2, RB: 1.15, LB: 1.15, DM: 1.5, CM: 1.1, AM: 0.7, RW: 0.7, LW: 0.7, ST: 0.75 };
 export class Match {
   /** side: {id, name, xi:[player], bench:[player], formation, tac, cap, pen, adj, form, autoSubs} */
-  constructor(home, away, r, r2, mg, { ko = false } = {}) {
+  constructor(home, away, r, r2, mg, { ko = false, agg = null } = {}) {
     this.mg = mg || null;
     this.ko = ko; // a cup tie: somebody has to win
+    this.agg = agg; // goals from the first leg, home club first
     this.r = r;
     this.r2 = r2 || rng(7);
     this.sh = [];
@@ -356,7 +357,8 @@ export class Match {
   }
   /** The ninety minutes are up. A level cup tie goes to extra time, and then to penalties. */
   whistle() {
-    if (this.ko && this.score[0] === this.score[1]) {
+    const [x, y] = this.agg || [0, 0];
+    if (this.ko && this.score[0] + x === this.score[1] + y) {
       if (!this.et) {
         this.et = this.mo.length;
         // extra time has its own numbers, so 91 is never confused with stoppage time: 191 is shown as 91

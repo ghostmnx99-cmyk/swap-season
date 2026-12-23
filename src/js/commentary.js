@@ -102,7 +102,7 @@ export function say(e, M) {
     case 'ht':
       return `Half-time: ${esc(M.s[0].name)} ${e.sc.join('–')} ${esc(M.s[1].name)}.`;
     case 'et':
-      return 'Level after ninety minutes. There will be extra time.';
+      return `Level ${M.agg ? 'on aggregate ' : ''}after ninety minutes. There will be extra time.`;
     case 'so':
       return 'Still level. It will be decided on penalties.';
     case 'sk': {

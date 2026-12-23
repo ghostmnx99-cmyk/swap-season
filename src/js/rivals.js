@@ -2,6 +2,7 @@
 // These characters are invented by the game and are tied to the club. They do not describe the real people in the jobs.
 import { rng, hash } from './rng.js';
 import { YOU } from './season.js';
+import { lastMd } from './world.js';
 import { clamp, mor, team, fans } from './career.js';
 
 /** [name, what it means for you] */
@@ -67,7 +68,7 @@ export function rivalAfter(G, f) {
   else if (d < 0) nudge(G, id, 8, `He beat you ${sc}.`);
   if (q.v <= -45 && d >= 3) {
     G.news.push({
-      r: Math.min(38, G.round),
+      r: Math.min(lastMd(G), G.round),
       t: `${Boss(G, id)} refused to shake your hand. He will be ready for you next time.`,
       k: 'bad',
     });

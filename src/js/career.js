@@ -8,6 +8,7 @@ import { checkAch, moreAch } from './achievements.js';
 import { houseRound, level } from './clubhouse.js';
 import { rivalAfter } from './rivals.js';
 import { roomRound } from './room.js';
+import { divOf } from './world.js';
 
 export const WIN1 = ['2027-01-01', '2027-02-01', '2026-09-01'];
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -56,6 +57,21 @@ export const GOALS = {
   12: 'Finish twelfth or better',
   17: 'Stay up: finish seventeenth or better',
 };
+/** Targets in the divisions where the aim is to go up. */
+const EFL_GOALS = {
+  2: () => 'Win promotion: finish in the top two',
+  6: () => 'Reach the play-offs: finish sixth or better',
+  8: () => 'Reach the play-offs: finish eighth or better',
+  12: () => 'Finish in the top half',
+  20: () => 'Stay up: finish twentieth or better',
+  21: () => 'Stay up: finish twenty-first or better',
+};
+export const goalText = (G) => (G.div ? EFL_GOALS[G.car.goal]() : GOALS[G.car.goal]);
+/** A sum of money that means about as much in any division, in millions. */
+export const purse = (G, v) => {
+  const x = v * divOf(G).cash;
+  return x < 3 ? +x.toFixed(1) : Math.round(x);
+};
 export const seasonName = (G, n = 0) => {
   const y = 2026 + (G.car?.year || 0) + n;
   return `${y}/${String(y + 1).slice(2)}`;
@@ -68,10 +84,27 @@ const expRank = (G) => {
 export function setGoal(G) {
   let e = expRank(G);
   if (G.start === 'today' && G.round === G.from) {
-    e = Math.round((e + (G.inherit ? table(G).find((t) => t.id === YOU).pos : 20)) / 2);
+    e = Math.round((e + (G.inherit ? table(G).find((t) => t.id === YOU).pos : G.order.length)) / 2);
   }
   G.car.exp = e;
-  G.car.goal = e <= 2 ? 2 : e <= 5 ? 4 : e <= 8 ? 7 : e <= 13 ? 12 : 17;
+  const d = divOf(G);
+  G.car.goal = d.up
+    ? e <= 3
+      ? 2
+      : e <= d.po
+        ? d.po
+        : e <= 14
+          ? 12
+          : d.size - d.drop
+    : e <= 2
+      ? 2
+      : e <= 5
+        ? 4
+        : e <= 8
+          ? 7
+          : e <= 13
+            ? 12
+            : 17;
 }
 export function startCareer(G) {
   G.car = {
@@ -92,7 +125,7 @@ export function startCareer(G) {
   mail(G, 'board', {
     subj: 'Welcome from the board',
     from: 'The board',
-    text: `Welcome to ${G.clubs[YOU].name}. Our aim this season: ${GOALS[G.car.goal].replace(/^./, (x) => x.toLowerCase())}. ${G.bank !== null ? `There is £${G.bank}m for signings when the window opens.` : ''}`,
+    text: `Welcome to ${G.clubs[YOU].name}. Our aim this season: ${goalText(G).replace(/^./, (x) => x.toLowerCase())}. ${G.bank !== null ? `There is £${G.bank}m for signings when the window opens.` : ''}`,
   });
 }
 export const mail = (G, type, o) => {

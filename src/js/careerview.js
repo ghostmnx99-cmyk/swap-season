@@ -3,16 +3,16 @@ import { A, on, act, esc, render, cb, cname, nm2, money, pbtn, toast, dialog, as
 import { YOU, squadOf, table, ord, roundFx } from './season.js';
 import { mgrCard } from './dugout.js';
 import { ACH, roundUp } from './achievements.js';
-import { TRAIN, GOALS, seasonName } from './career.js';
+import { TRAIN, goalText, seasonName } from './career.js';
 import { answer } from './events.js';
 import { verdict, offers, nextSeason, seasonAch } from './newseason.js';
 import { badge, clubBadge } from './badge.js';
 import { pitch } from './editor.js';
 import { shotsBox, openShot, yards } from './viz.js';
-import { teamRating } from './team.js';
 import { clubHouse } from './clubview.js';
 import { rivalsView } from './rivalview.js';
 import { NAME } from './cups.js';
+import { lastMd, LEAGUES, finalRanks, leagueOf, strengthOf } from './world.js';
 const low = (s) => s[0].toLowerCase() + s.slice(1);
 const word = (v) => (v >= 80 ? 'Delighted' : v >= 62 ? 'Happy' : v >= 45 ? 'Content' : v >= 28 ? 'Worried' : 'Angry');
 const tone = (v) => (v >= 62 ? 'good' : v >= 40 ? '' : 'bad');
@@ -26,11 +26,11 @@ export function jobCard(G) {
   const c = G.car;
   const T = table(G).find((t) => t.id === YOU);
   const ok = T.pos <= c.goal;
-  return `<div class="card job"><div class="hd"><h3>Your job</h3><button class="lnk" ${act('tab', 'career')}>Career</button></div>${bar('Board', c.board)}${bar('Fans', c.fans)}${bar('Players', mood(G), moral(mood(G)))}<p style="margin-top:12px"><span class="sm muted">Target</span><br><b>${esc(GOALS[c.goal])}</b></p>${T.p ? `<p class="sm ${ok ? 'good' : 'bad'}">${ok ? 'On course' : `${T.pos - c.goal} place${T.pos - c.goal > 1 ? 's' : ''} short`} at the moment.</p>` : ''}</div>`;
+  return `<div class="card job"><div class="hd"><h3>Your job</h3><button class="lnk" ${act('tab', 'career')}>Career</button></div>${bar('Board', c.board)}${bar('Fans', c.fans)}${bar('Players', mood(G), moral(mood(G)))}<p style="margin-top:12px"><span class="sm muted">Target</span><br><b>${esc(goalText(G))}</b></p>${T.p ? `<p class="sm ${ok ? 'good' : 'bad'}">${ok ? 'On course' : `${T.pos - c.goal} place${T.pos - c.goal > 1 ? 's' : ''} short`} at the moment.</p>` : ''}</div>`;
 }
 export const mailItem = (G, m) => {
   const p = m.p && G.players[m.p];
-  return `<li class="mail"><div class="row"><span class="sm muted grow">${esc(m.from)}${m.r ? ` · MD ${Math.min(38, m.r)}` : ''}</span>${p ? pbtn(p, 'Player details') : ''}</div><b>${esc(m.subj)}</b><p>${esc(m.text)}</p>${m.opts ? (m.res === undefined ? `<div class="opt">${m.opts.map((o, i) => `<button class="btn sml" ${act('ans', i)} data-k="${m.id}">${esc(o)}</button>`).join('')}</div>` : `<p class="note" style="margin-top:8px">${m.pick ? `<b>${esc(m.pick)}.</b> ` : ''}${esc(m.res)}</p>`) : ''}</li>`;
+  return `<li class="mail"><div class="row"><span class="sm muted grow">${esc(m.from)}${m.r ? ` · MD ${Math.min(lastMd(G), m.r)}` : ''}</span>${p ? pbtn(p, 'Player details') : ''}</div><b>${esc(m.subj)}</b><p>${esc(m.text)}</p>${m.opts ? (m.res === undefined ? `<div class="opt">${m.opts.map((o, i) => `<button class="btn sml" ${act('ans', i)} data-k="${m.id}">${esc(o)}</button>`).join('')}</div>` : `<p class="note" style="margin-top:8px">${m.pick ? `<b>${esc(m.pick)}.</b> ` : ''}${esc(m.res)}</p>`) : ''}</li>`;
 };
 export function inboxCard(G) {
   const l = G.car.inbox;
@@ -81,7 +81,7 @@ const openInbox = () =>
   );
 // --- round-up ---------------------------------------------------------------
 export function roundCard(G) {
-  const r = G.over ? 38 : G.round - 1;
+  const r = Math.min(lastMd(G), G.round - 1);
   const fx = roundFx(G, r).filter((f) => f.lu);
   if (!fx.length) return '';
   const U = roundUp(G, r);
@@ -153,7 +153,7 @@ export function careerView() {
     .reverse()
     .map(
       (h) =>
-        `<tr><td class="t">${h.s}</td><td class="t"><span class="clb">${crest(h.badge).replace('class="bdg"', 'class="bdg s"')}<span class="ell">${esc(h.club)}</span></span></td><td class="${h.pos === 1 ? 'b good' : ''}">${ord(h.pos)}</td><td>${h.pts}</td><td class="t ${h.met ? 'good' : 'bad'}">${h.met ? 'Met' : 'Missed'}</td></tr>`,
+        `<tr><td class="t">${h.s}</td><td class="t"><span class="clb">${crest(h.badge).replace('class="bdg"', 'class="bdg s"')}<span class="ell">${esc(h.club)}</span></span></td><td class="${h.pos === 1 ? 'b good' : ''}">${ord(h.pos)}${h.div ? `<br><span class="sm muted">${LEAGUES[h.div]}</span>` : ''}</td><td>${h.pts}</td><td class="t ${h.met ? 'good' : 'bad'}">${h.met ? 'Met' : 'Missed'}</td></tr>`,
     )
     .join(
       '',
@@ -165,7 +165,7 @@ export function careerView() {
           .reverse()
           .map(
             (h) =>
-              `<li><b>${h.s}</b><br><span class="sm">Champions: ${esc(h.champ)}. Top scorer: ${esc(h.boot)} (${h.bootN}). Player of the season: ${esc(h.poty)}.</span></li>`,
+              `<li><b>${h.s}</b><br><span class="sm">${h.div ? `${LEAGUES[h.div]} champions` : 'Champions'}: ${esc(h.champ)}. Top scorer: ${esc(h.boot)} (${h.bootN}). Player of the season: ${esc(h.poty)}.</span></li>`,
           )
           .join('')}</ul></div>`
       : ''
@@ -187,16 +187,21 @@ export function endCard(G) {
   }
   const v = verdict(G);
   const jobs = offers(G, v.sacked);
-  const T = table(G);
-  const nx = seasonName(G, v.down ? 2 : 1);
+  const { rank } = finalRanks(G);
+  // League Two is not played, so a club that goes down there is away for a year
+  const away = v.to === 'l2';
+  const nx = seasonName(G, away ? 2 : 1);
+  const the = (k) => (k === 'l1' || k === 'l2' ? LEAGUES[k] : `the ${LEAGUES[k]}`);
   const say = v.sacked
     ? 'The board have decided to make a change. You have lost your job, but other clubs are interested.'
     : v.down
-      ? `Relegated. The board ${c.board < 40 ? 'are furious, but' : 'still believe in you and'} want you to lead the club straight back up. If you stay, the next season you play is ${nx}, after a year in the Championship.`
-      : v.met
-        ? `Target met: ${low(GOALS[c.goal])}. The board are pleased.`
-        : `The target was missed (${low(GOALS[c.goal])}), but the board are giving you another season.`;
-  return `<div class="card stack"><h2>${v.sacked ? 'You have been sacked' : 'What next?'}</h2><p>${esc(say)}</p>${v.sacked ? '' : `<button class="btn p big" ${act('season')}>Start ${nx}</button>${G.bank !== null ? `<p class="sm muted">Prize money for finishing ${ord(v.pos)}: ${money(v.prize)}. You also keep half of any money left over. Players get a year older, three clubs go down and three come up, and the summer window opens.</p>` : ''}`}<h3 style="margin-top:18px">Job offers</h3><ul class="li">${jobs.map((id) => `<li class="row">${cb(id)}<div class="grow"><b>${esc(cname(id))}</b><div class="sm muted">Finished ${ord(T.find((t) => t.id === id).pos)}, squad rating ${teamRating(squadOf(G, id), G.clubs[id].formation).toFixed(0)}</div></div><button class="btn sml ${v.sacked ? 'p' : ''}" ${act('season', id)}>Take job</button></li>`).join('')}</ul></div>`;
+      ? `Relegated. The board ${c.board < 40 ? 'are furious, but' : 'still believe in you and'} want you to lead the club straight back up. ${away ? `If you stay, the next season you play is ${nx}, after a year in League Two.` : `If you stay, you play next season in ${the(v.to)}.`}`
+      : v.up
+        ? `Promoted! Next season you play in ${the(v.to)}, against bigger clubs and with more money to spend.`
+        : v.met
+          ? `Target met: ${low(goalText(G))}. The board are pleased.`
+          : `The target was missed (${low(goalText(G))}), but the board are giving you another season.`;
+  return `<div class="card stack"><h2>${v.sacked ? 'You have been sacked' : 'What next?'}</h2><p>${esc(say)}</p>${v.sacked ? '' : `<button class="btn p big" ${act('season')}>Start ${nx}</button>${G.bank !== null ? `<p class="sm muted">Prize money for finishing ${ord(v.pos)}: ${money(v.prize)}.${v.extra ? ` ${v.up ? `Promotion is worth another ${money(v.extra)}` : `Clubs that go down get ${money(v.extra)} to soften the blow`}.` : ''} You also keep half of any money left over. Players get a year older, clubs go up and down, and the summer window opens.</p>` : ''}`}<h3 style="margin-top:18px">Job offers</h3><ul class="li">${jobs.map((id) => `<li class="row">${cb(id)}<div class="grow"><b>${esc(cname(id))}</b><div class="sm muted">Finished ${ord(rank[leagueOf(G, id)].indexOf(id) + 1)} in ${the(leagueOf(G, id))}, squad rating ${strengthOf(G, id).toFixed(0)}</div></div><button class="btn sml ${v.sacked ? 'p' : ''}" ${act('season', id)}>Take job</button></li>`).join('')}</ul></div>`;
 }
 on({
   season: async (id) => {

@@ -1,10 +1,21 @@
 import fs from 'fs';
 import { newGame } from '../src/js/season.js';
 import { autoPick, pickBench, protectedReason, bestFormation, GROUP } from '../src/js/team.js';
+import { setWorld, leagueData } from '../src/js/world.js';
 import { rng } from '../src/js/rng.js';
-export const D = JSON.parse(fs.readFileSync(new URL('../src/data/league.json', import.meta.url)));
+export const D0 = JSON.parse(fs.readFileSync(new URL('../src/data/league.json', import.meta.url)));
+export const D = D0;
+setWorld(JSON.parse(fs.readFileSync(new URL('../src/data/world.json', import.meta.url))), D0);
 export function makeGame(opts = {}) {
-  const { removed = 'SUN', start = 'md1', inherit = true, seed = 1, strong = 0.5, keep = false } = opts;
+  const D = leagueData(opts.div);
+  const {
+    removed = opts.div ? D.clubs[11].id : 'SUN',
+    start = 'md1',
+    inherit = true,
+    seed = 1,
+    strong = 0.5,
+    keep = false,
+  } = opts;
   const r = rng(seed * 77 + 5);
   const by = {};
   D.players.forEach((p) => (by[p.c] ||= []).push(p));
