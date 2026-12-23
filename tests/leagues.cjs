@@ -1,14 +1,14 @@
 // The Championship, League One, transfers from abroad and the play-offs, used the way a player would.
 // usage: node tests/leagues.cjs <url> <width> <height> [shots dir] [light|dark]
 const { chromium } = require('playwright');
-const { execFileSync } = require('child_process');
+const run = require('util').promisify(require('child_process').execFile);
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const [, , url, w = 390, h = 844, dir, theme = 'light'] = process.argv;
 if (dir) fs.mkdirSync(dir, { recursive: true });
 /** A save that is about to play its first play-off match. */
-const playoffSave = (div) => {
+const playoffSave = async (div) => {
   const js = `
     import { makeGame } from './helpers.mjs';
     import { playRound, YOU } from '../src/js/season.js';
@@ -25,7 +25,7 @@ const playoffSave = (div) => {
   fs.writeFileSync(f, js);
   try {
     const out = path.join(os.tmpdir(), `po-${process.pid}-${div}.json`);
-    fs.writeFileSync(out, execFileSync('node', [f], { maxBuffer: 1e8 }));
+    fs.writeFileSync(out, (await run('node', [f], { maxBuffer: 1e8 })).stdout);
     return out;
   } finally {
     fs.unlinkSync(f);
@@ -33,7 +33,7 @@ const playoffSave = (div) => {
 };
 const bad = [];
 /** One part of the check, in a browser of its own so that parts can run side by side. */
-async function part(b, run) {
+async function part(b, steps) {
   const phone = +w < 1000;
   const c = await b.newContext({
     viewport: { width: +w, height: +h },
@@ -63,10 +63,10 @@ async function part(b, run) {
   const G = (f, a) => p.evaluate(`(${f})(window.__swap.A.G, ${JSON.stringify(a ?? null)})`);
   try {
     await p.goto(url);
-    await run({ p, ok, shot, go, text, nav, G });
+    await steps({ p, ok, shot, go, text, nav, G });
   } catch (e) {
     bad.push(e.message.split('\n').slice(0, 3).join(' '));
-    if (dir) await p.screenshot({ path: `${dir}/zz-error-${run.name}.png` });
+    if (dir) await p.screenshot({ path: `${dir}/zz-error-${steps.name}.png` });
   }
   await c.close();
 }
@@ -199,10 +199,10 @@ async function ownClub({ p, ok, shot, go, G }) {
 const playOffs = (div) =>
   async function playOffs({ p, ok, shot, go, text, nav, G }) {
     // the play-offs, live
-    const f = playoffSave(div);
+    const f = saves[div];
     await p.locator('input[data-ch=imp]').first().setInputFiles(f);
-    fs.unlinkSync(f);
     await p.waitForSelector('.ways');
+    fs.unlinkSync(f); // only now: the browser reads the file in its own time
     ok(/Play-offs/.test(await text('.slab')), 'play-offs on the season page');
     await shot(`${div}-po-hub`);
     let n = 0;
@@ -248,7 +248,10 @@ const playOffs = (div) =>
     ok(await G((g) => g.over && !!g.cups.po.win), 'the play-offs finish');
     await shot(`${div}-po-end`);
   };
+/** Made before the browser starts, so that nothing waits for them. */
+const saves = {};
 (async () => {
+  [saves.ch, saves.l1] = await Promise.all(['ch', 'l1'].map(playoffSave));
   const b = await chromium.launch();
   await Promise.all([pages, championship, ownClub, playOffs('ch'), playOffs('l1')].map((f) => part(b, f)));
   await b.close();
