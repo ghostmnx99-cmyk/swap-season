@@ -4,29 +4,54 @@ import { mn } from './viz.js';
 import { Stage, kits } from './highlight.js';
 import { N } from './matchday.js';
 
+/** The eleven to draw. The scorer and the maker are always there, even if one of them came on or went off that minute. */
+function cast(all, l) {
+  const must = (p) => p.id === l.p || p.id === l.a;
+  const out = all.filter((p) => p.on || must(p));
+  while (out.length > 11) {
+    const k = out.map((p) => p.edge && !must(p)).lastIndexOf(true);
+    const n = k >= 0 ? k : out.map((p) => !must(p) && p.slot !== 'GK').lastIndexOf(true);
+    out.splice(n, 1);
+  }
+  const gk = out.filter((p) => p.slot === 'GK').sort((a, b) => (b.gk || 0) - (a.gk || 0))[0];
+  return out.map((p) => ({ id: p.id, n: p.n, slot: p.slot === 'GK' && p !== gk ? 'CB' : p.slot || 'CM' }));
+}
 /** Everything a clip needs, from the live match. */
 export function sceneLive(L, e) {
   const G = A.G;
   const h = G.clubs[L.f.h];
   const a = G.clubs[L.f.a];
   const k = kits(h, a);
-  const on2 = (i) => L.M.s[i].on.map((o) => ({ id: o.p.id, n: o.p.n, slot: o.slot }));
-  const og = !e.l;
-  const l = e.l || {
-    m: e.m,
-    s: e.s,
-    p: e.p,
-    a: null,
-    x: 45 + (e.p % 10),
-    y: 5,
-    ax: null,
-    ay: null,
-    g: 0.5,
-    o: 'goal',
-    b: 'r',
-    gx: e.p % 2 ? 0.35 : -0.35,
-    gz: 0.2,
-  };
+  const og = !e.l && !e.clip;
+  const l = e.l ||
+    e.clip || {
+      m: e.m,
+      s: e.s,
+      p: e.p,
+      a: null,
+      x: 45 + (e.p % 10),
+      y: 5,
+      ax: null,
+      ay: null,
+      g: 0.5,
+      o: 'goal',
+      b: 'r',
+      gx: e.p % 2 ? 0.35 : -0.35,
+      gz: 0.2,
+    };
+  // whoever was on the pitch at the time, which may not be who is on it now
+  const on2 = (i) =>
+    cast(
+      [...L.M.s[i].log.values()].map((q) => ({
+        id: q.p.id,
+        n: q.p.n,
+        slot: q.slot,
+        on: (!q.from || q.from < l.m) && (q.to == null || q.to >= l.m),
+        edge: q.to === l.m || q.from === l.m,
+        gk: q.p.pos[0] === 'GK',
+      })),
+      l,
+    );
   return {
     l,
     og,
@@ -48,10 +73,16 @@ export function sceneFx(f, l) {
   const a = G.clubs[f.a] || club(f.a);
   const k = kits(h, a);
   const on2 = (i) =>
-    f.lu[i]
-      .filter(([, , min, , sub]) => (sub ? l.m > 90 - min : l.m <= min || min >= 90))
-      .slice(0, 11)
-      .map(([id, slot]) => ({ id, n: N(id), slot }));
+    cast(
+      f.lu[i].map(([id, slot, min, , sub]) => ({
+        id,
+        n: N(id),
+        slot,
+        on: sub ? l.m > 90 - min : l.m <= min || min >= 90,
+        edge: l.m === (sub ? 90 - min : min),
+      })),
+      l,
+    );
   return {
     l,
     att: on2(l.s),

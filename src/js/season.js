@@ -451,6 +451,7 @@ function control(G, f, i) {
     i,
     // a match saved half-way through by an older version finishes under the rules it started with
     life: !(G.live?.i === f.i && G.live.mg < 3),
+    flow: !(G.live?.i === f.i && G.live.mg < 4),
     seen: mg.seen || [],
     r: rng(hash(G.seed, 'mgr', f.i)),
     fam: mg.fam,

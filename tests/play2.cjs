@@ -85,7 +85,7 @@ const V = {
       document.addEventListener(
         'animationstart',
         (e) => {
-          if (e.target.closest('.goal,.ban')) window.__an++;
+          if (e.target.closest('.goal,.ban:not(.small)')) window.__an++;
         },
         true,
       );

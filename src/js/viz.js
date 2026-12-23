@@ -1,4 +1,5 @@
 // Match pictures: shot maps, goal-mouth view, momentum and expected-goals charts.
+import { swing } from './momentum.js';
 import { A, on, act, esc, cname } from './ui.js';
 import { YOU } from './season.js';
 import { dist } from './achievements.js';
@@ -198,5 +199,14 @@ export function flow(mo, sh, end, s, names, evs) {
   if (!mo?.length) return '';
   const y = s === 1 ? 1 : 0;
   const key = `<div class="key"><span><i style="background:var(--club)"></i>${esc(names[y])}</span><span><i style="background:var(--opp)"></i>${esc(names[1 - y])}</span></div>`;
-  return `<h3>Momentum</h3>${key}${momentum(mo, s, evs, names)}<h3 style="margin-top:18px">Expected goals over time</h3>${xgRace(sh, end, s, names)}`;
+  return `<h3>Momentum</h3>${key}${momentum(
+    swing(
+      mo,
+      sh,
+      evs.filter((e) => e.t.startsWith('goal')),
+    ),
+    s,
+    evs,
+    names,
+  )}<h3 style="margin-top:18px">Expected goals over time</h3>${xgRace(sh, end, s, names)}`;
 }

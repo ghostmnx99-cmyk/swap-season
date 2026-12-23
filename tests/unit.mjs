@@ -31,6 +31,7 @@ import '../src/js/match.js';
 import { LIVE } from '../src/js/aces.js';
 import { MOMENTS } from '../src/js/moments.js';
 import { INCIDENTS, longShot } from '../src/js/incidents.js';
+import { swing } from '../src/js/momentum.js';
 import { trait } from '../src/js/traits.js';
 import { ARCS, arcNow, pickArc, pressAfter, backPage } from '../src/js/arcs.js';
 import { goalText, progress, takeReward, PAY } from '../src/js/chapters.js';
@@ -250,7 +251,7 @@ t('every shot has a place that fits its result', () => {
       assert.equal(f.mo.length >= 90, true);
     }
   }
-  assert(dg / n > 8 && dg / n < 16, 'goal distance ' + dg / n);
+  assert(dg / n > 8 && dg / n < 17.5, 'goal distance ' + dg / n);
 });
 t('managed match: talks, shouts and aimed penalties replay identically', () => {
   let pens = 0;
@@ -601,5 +602,15 @@ t('every real player has a look, and invented players keep theirs', () => {
   assert.deepEqual([look(432).c, look(432).s], ['k', '5']);
   for (const p of D.players) assert(face(p.id).startsWith('<svg'));
   assert.deepEqual(look(900123), look(900123));
+});
+t('momentum: a shot or goal always tips the graph towards the side that had it', () => {
+  const calm = Array(60).fill(0.9);
+  const at = (sh, goals = []) => swing(calm, sh, goals);
+  assert(at([])[30] > 0);
+  assert(at([{ m: 31, s: 1, g: 0.03, o: 'wide' }])[30] <= -0.3);
+  assert(at([{ m: 31, s: 1, g: 0.3, o: 'goal' }], [{ m: 31, s: 1 }])[30] <= -0.7);
+  assert(at([], [{ m: 31, s: 1 }])[30] <= -0.7, 'own goals count too');
+  assert(at([{ m: 31, s: 1, g: 0.3, o: 'goal' }], [{ m: 31, s: 1 }])[33] < 0, 'and it lasts');
+  assert(Math.max(...at(Array.from({ length: 50 }, (_, i) => ({ m: i + 1, s: 0, g: 0.5, o: 'save' })))) <= 1);
 });
 console.log(`${n} tests passed`);

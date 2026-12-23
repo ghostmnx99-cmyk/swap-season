@@ -24,6 +24,7 @@ import { YOU, buildMatch, commit, playRound, table, zone, roundFx } from './seas
 import { FORMATIONS } from './team.js';
 import { tactics, E } from './editor.js';
 import { shotsBox, flow, mn } from './viz.js';
+import { swingOf } from './momentum.js';
 import { Stage } from './highlight.js';
 import { decision, verdict, worthBox, presets, playerBox, inflBox, callList } from './dugout.js';
 import { PLANS, ROLES, outlook } from './control.js';
@@ -56,7 +57,7 @@ export function startLive(resume, quick = false) {
   const L = (A.live = { f, M, s, others, paused: true, speed: A.pref('speed') || 'normal', tab: 'feed', stage: 'pre' });
   L.quick = resume ? !!G.live.quick : quick;
   if (!resume) {
-    G.live = { i: f.i, acts: [], min: 0, auto: true, askAt: 0, mg: 3, quick };
+    G.live = { i: f.i, acts: [], min: 0, auto: true, askAt: 0, mg: 4, quick };
     M.ask = s;
     A.save();
   } else {
@@ -141,26 +142,31 @@ function tick() {
   if (L.quick) return quickTick();
   handle(step());
 }
-const goalsOnly = () => A.pref('clips') === 'goals';
-/** Show goals and good chances as a clip before the score and commentary give them away. */
+const CLIPS = { all: 'every shot', good: 'good chances', goals: 'goals only' };
+const clips = () => (CLIPS[A.pref('clips')] ? A.pref('clips') : 'all');
+const GOOD = { slow: 0.07, normal: 0.12, fast: 0.22 };
+/** Anything that can be shown on the pitch: shots, own goals and goals the video check took away. */
+const seen = (e) => !!e.l || !!e.clip || e.t === 'goal';
+/** Whether you have asked to see this one. By default that is every shot by either side. */
+const wanted = (e) => {
+  if (!seen(e)) return false;
+  const c = clips();
+  if (c === 'all' || e.t === 'goal' || e.t === 'var') return true;
+  return c === 'good' && (e.k === 'pen' || e.l.o === 'post' || e.x >= GOOD[A.live.speed]);
+};
+/** Show shots as clips before the score and commentary give them away. */
 function handle(ev) {
   const L = A.live;
-  const goals = ev.filter((e) => e.t === 'goal');
-  const shots = ev.filter((e) => e.l);
-  const top = shots.slice().sort((a, b) => b.x - a.x)[0];
-  const q = goals.length
-    ? goals.slice()
-    : top &&
-        !goalsOnly() &&
-        (top.k === 'pen' ||
-          top.l.o === 'post' ||
-          top.x >= { slow: 0.07, normal: 0.12, fast: 0.22 }[L.speed] ||
-          (top.l.k === 'long' && L.speed !== 'fast' && top.l.o === 'save'))
-      ? [top]
-      : [];
+  const q = ev.filter(wanted);
   if (!q.length || !L.st) return after(ev);
-  L.shown = L.M.sh.length - shots.length;
+  L.shown = L.M.sh.length - ev.filter((e) => e.l).length;
   show(q, ev);
+}
+/** If the scoreboard is covering part of the pitch, bring the pitch back into view. Someone reading further down is left alone. */
+function uncover() {
+  const z = $('#lv-pz')?.getBoundingClientRect();
+  const top = $('.board')?.getBoundingClientRect().bottom;
+  if (z && z.top < top - 4 && z.bottom > top + 60) scrollBy({ top: z.top - top - 10, behavior: 'smooth' });
 }
 function show(q, ev) {
   const L = A.live;
@@ -169,29 +175,46 @@ function show(q, ev) {
   L.queue = q;
   L.clip = sceneLive(L, e);
   L.clipT = `${mn(e.m)} ${N(e.p)}`;
-  const c = L.st.play(L.clip, RATE[L.speed]);
+  // small chances start at the last pass, so that seeing them all does not slow the match down
+  const c = L.st.play(L.clip, RATE[L.speed], e.t !== 'goal' && !(e.x >= 0.12) && e.t !== 'var' && L.speed !== 'slow');
   render();
+  uncover();
   later(c.hit + 40, () => {
     reveal(e);
     if (q.length) later(c.end - c.hit, () => show(q, ev));
     else after(ev, c.end - c.hit);
   });
 }
+const HOW = { save: 'Saved', wide: 'Wide', over: 'Over the bar', block: 'Blocked', post: 'Off the post' };
+const OUT = { offside: 'Offside', foul: 'Foul', hand: 'Handball' };
 function reveal(e) {
   const L = A.live;
+  const us = e.s === L.s;
   if (e.t === 'goal') {
-    const us = e.s === L.s;
-    say2(us, e);
+    banner(
+      us ? 'us' : 'them',
+      `${G2(e.p)}<b>${e.k === 'og' ? 'Own goal' : 'Goal'}</b><span>${esc(N(e.p))} ${mn(e.m)}</span><span class="num">${e.sc.join('–')}</span>`,
+      2100,
+    );
     play(us ? 'goal' : 'against');
-  } else play('ooh');
+    return;
+  }
+  const t = e.t === 'var' ? `No goal. ${OUT[e.k]}` : HOW[e.l.o];
+  banner(
+    'small ' + (us ? 'us' : 'them'),
+    `<b>${t}</b><span>${esc(N(e.p))}, ${esc(cname(e.s ? L.f.a : L.f.h))}</span>`,
+    1500,
+  );
+  play('ooh');
 }
 function after(ev, hold = 0) {
   const L = A.live;
   if (!L) return;
-  if (L.quick) return quickAfter(ev);
   L.frozen = null;
+  L.queue = null;
   L.cel = false;
   L.shown = null;
+  if (L.quick) return quickAfter(ev);
   const mine = ev.filter((e) => e.s === L.s);
   if (ev.some((e) => e.t === 'ht')) {
     play('whistle');
@@ -221,7 +244,7 @@ function after(ev, hold = 0) {
     play('whistle');
     L.verdict = null;
     render();
-    $(m ? '#lv-ctl' : '#lv-note')?.scrollIntoView({ block: 'nearest' });
+    if (!m) $('#lv-note')?.scrollIntoView({ block: 'nearest' });
     if (m) A.saveNow();
     return;
   }
@@ -254,7 +277,7 @@ export function finish() {
   scrollTo(0, 0);
 }
 /** Settle a chance that is still being shown. Returns true if that ended the match. */
-function flush(pause) {
+export function flush(pause) {
   const L = A.live;
   if (pause) L.paused = true;
   L.st?.stop();
@@ -412,9 +435,7 @@ on({
       if (
         L.M.done ||
         L.M.pend ||
-        ev.some(
-          (e) => e.t === 'goal' || e.t === 'ht' || (e.l && e.x >= 0.1) || (e.s === L.s && ['red', 'inj'].includes(e.t)),
-        )
+        ev.some((e) => wanted(e) || e.t === 'ht' || (e.s === L.s && ['red', 'inj'].includes(e.t)))
       ) {
         handle(ev);
         return;
@@ -472,9 +493,9 @@ on({
     L.stop = '';
     L.verdict = M.calls.at(-1);
     const ev = M.ev.slice(n);
-    const sh = ev.filter((e) => e.l);
+    const sh = ev.filter(seen);
     if (sh.length && L.st) {
-      L.shown = M.sh.length - sh.length;
+      L.shown = M.sh.length - ev.filter((e) => e.l).length;
       show(sh, ev);
     } else after(ev);
   },
@@ -519,6 +540,7 @@ on({
     if (flush(true)) return;
     stopTimer();
     L.quick = A.G.live.quick = true;
+    L.st = null;
     L.stop = '';
     L.paused = true;
     render();
@@ -572,7 +594,10 @@ on({
     stopTimer();
     const e = L.frozen;
     L.st.stop();
-    if (e) {
+    if (e && L.queue?.length) {
+      // two shots in the same minute: this one is over, now the other
+      show(L.queue, e);
+    } else if (e) {
       const g = e.filter((x) => x.t === 'goal').at(-1);
       if (g) reveal(g);
       after(e);
@@ -583,7 +608,8 @@ on({
     }
   },
   clips: () => {
-    A.pref('clips', goalsOnly() ? 'all' : 'goals');
+    const k = Object.keys(CLIPS);
+    A.pref('clips', k[(k.indexOf(clips()) + 1) % k.length]);
     render();
   },
   rewatch: () => {
@@ -641,15 +667,15 @@ on({
 });
 const G2 = (id) => (A.G.players[id] ? pface(A.G.players[id], 'face') : '');
 let bt;
-function say2(us, e) {
+function banner(cls, html, ms) {
   const b = $('#lv-ban');
   if (!b) return;
-  b.className = 'ban ' + (us ? 'us' : 'them');
-  b.innerHTML = `${G2(e.p)}<b>${e.k === 'og' ? 'Own goal' : 'Goal'}</b><span>${esc(N(e.p))} ${mn(e.m)}</span><span class="num">${e.sc.join('–')}</span>`;
+  b.className = 'ban ' + cls;
+  b.innerHTML = html;
   clearTimeout(bt);
   bt = setTimeout(() => {
     b.className = 'ban off';
-  }, 2100);
+  }, ms);
 }
 function stats(M, s) {
   const [a, b] = M.s;
@@ -696,7 +722,7 @@ const lvCls = (e, L) =>
             ? 'big'
             : '';
 const feedLi = (e, L, fresh) =>
-  `<li class="${lvCls(e, L)}${fresh ? ' new' : ''}"><span class="mn num">${mn(e.m)}</span><span>${say(e, L.M)}</span></li>`;
+  `<li class="${lvCls(e, L)}${fresh ? ' new' : ''}"><span class="mn num">${mn(e.m)}</span><span>${say(e, L.M)}</span>${e.l || e.clip ? `<button class="lnk" ${act('qclip', L.M.ev.indexOf(e))} aria-label="Watch ${esc(N(e.p))} ${mn(e.m)}">Watch</button>` : ''}</li>`;
 /** Only new lines are added, so nothing already on screen is redrawn. */
 function syncFeed(L) {
   const el = $('#lv-feed');
@@ -894,7 +920,7 @@ function parts(L) {
   const itools =
     pre || M.pend
       ? ''
-      : `<details class="mopt" ${L.opts ? 'open' : ''}><summary ${act('mopt')}>More options</summary><div><button class="btn sml" ${act('clips')} aria-pressed="${goalsOnly()}">${goalsOnly() ? 'Clips: goals only' : 'Clips: all good chances'}</button><button class="btn sml" ${act('toQuick')}>Switch to quick match</button>${L.clip ? `<button class="btn sml" ${act('rewatch')}>Watch ${esc(L.clipT)} again</button>` : ''}${A.G.temp ? '' : `<button class="btn sml" ${act('leave')}>Save and leave</button>`}</div></details>`;
+      : `<details class="mopt" ${L.opts ? 'open' : ''}><summary ${act('mopt')}>More options</summary><div><button class="btn sml" ${act('clips')}>Clips: ${CLIPS[clips()]}</button><button class="btn sml" ${act('toQuick')}>Switch to quick match</button>${L.clip ? `<button class="btn sml" ${act('rewatch')}>Watch ${esc(L.clipT)} again</button>` : ''}${A.G.temp ? '' : `<button class="btn sml" ${act('leave')}>Save and leave</button>`}</div></details>`;
   return {
     idle: story(L, pre),
     dec: mom ? decision(L) : '',
@@ -946,8 +972,8 @@ export function onTop(L) {
   const [a, b] = M.s;
   const nm = [cname(L.f.h), cname(L.f.a)];
   const us = L.s;
-  const W = 94;
-  const mo = M.mo;
+  const mo = swingOf(M);
+  const W = Math.max(94, mo.length);
   const bars = mo
     .map(
       (v, i) =>
@@ -962,7 +988,7 @@ export function onTop(L) {
     )
     .join('');
   const p = Math.round(a.poss / Math.max(1, M.min));
-  return `<div class="top2"><div class="lb"><span>${esc(nm[0])} on top</span><span class="num">${Math.min(90, M.min)} min</span></div><div class="mo"><svg viewBox="0 0 ${W} 40" preserveAspectRatio="none" role="img" aria-label="Who has been on top, minute by minute">${bars}<path d="M0 20H${W}" class="ax"/></svg>${goals}<i class="ht"></i></div><div class="lb"><span>${esc(nm[1])} on top</span></div></div>
+  return `<div class="top2"><div class="lb"><span>${esc(nm[0])} on top</span><span class="num">${Math.min(90, M.min)} min</span></div><div class="mo"><svg viewBox="0 0 ${W} 40" preserveAspectRatio="none" role="img" aria-label="Who has been on top, minute by minute">${bars}<path d="M0 20H${W}" class="ax"/></svg>${goals}<i class="ht" style="left:${(4600 / W).toFixed(1)}%"></i></div><div class="lb"><span>${esc(nm[1])} on top</span></div></div>
   <dl class="tri">${[
     ['Shots', a.shots, b.shots],
     ['On target', a.sot, b.sot],

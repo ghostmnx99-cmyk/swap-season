@@ -25,6 +25,7 @@ Read the rules at the top of `src/js/store.js`. In short: never rename the stora
 | `season`, `newseason`              | the league, table, transfers, and moving on to the next year            |
 | `match`, `moments`, `aces`         | the match engine, touchline decisions, and one-off aces                 |
 | `incidents`, `traits`              | injuries, long shots and other surprises; what makes players different  |
+| `momentum`                         | who is on top, from possession, shots and goals                         |
 | `arcs`                             | storylines, the press and the newspaper's back page                     |
 | `team`, `control`                  | formations and strength; what each plan, instruction and habit is worth |
 | `career`, `events`, `achievements` | board, morale, training, inbox messages, achievements                   |

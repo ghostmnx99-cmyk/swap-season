@@ -25,6 +25,8 @@ const url = process.argv[2];
       const seen = [];
       while (Date.now() - t0 < 52000) {
         if (await p.locator('[data-act=fixteam]').count()) await p.locator('[data-act=fixteam]').click();
+        // this test is about goals, so skip the clips of everything else
+        await p.evaluate(() => window.__swap.A.pref('clips', 'goals'));
         await p.locator('[data-act=prep]').click();
         await p.locator('[data-act=kick]:not([data-v])').click();
         await p.locator(`[data-act=speed][data-v=${speed}]`).click();

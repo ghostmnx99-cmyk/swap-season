@@ -719,7 +719,12 @@ export class Match {
     }
     if (goal && !pen && this.mg?.life && this.mg.r() < 0.05) {
       // celebrated, checked, and taken away again
-      this.add({ t: 'var', s: i, p: o.p.id, k: ['offside', 'foul', 'hand'][this.mg.r.int(3)] });
+      const e = this.add({ t: 'var', s: i, p: o.p.id, k: ['offside', 'foul', 'hand'][this.mg.r.int(3)] });
+      if (this.mg.flow) {
+        // worth seeing, but it does not count as a shot
+        e.clip = this.locate(i, o, maker, x, false, 'goal');
+        this.sh.pop();
+      }
       return;
     }
     if (goal && !pen && r() < 0.03) {

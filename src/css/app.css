@@ -2009,6 +2009,13 @@ dialog .pitch .sh {
 .ban b {
   font-size: 1.8rem;
 }
+.ban.small {
+  padding: 6px 12px;
+  font-size: 1.05rem;
+}
+.ban.small b {
+  font-size: 1.3rem;
+}
 .ban .face {
   width: 52px;
   height: 52px;
@@ -2085,7 +2092,6 @@ dialog .pitch .sh {
 }
 .mo .ht {
   position: absolute;
-  left: 48.9%;
   top: 0;
   bottom: 0;
   border-left: 1px dashed var(--ink3);
@@ -2295,7 +2301,7 @@ dialog .pitch .sh {
 }
 .feed li {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr);
+  grid-template-columns: 44px minmax(0, 1fr) auto;
   gap: 8px;
   padding: 10px 0;
   border-top: 1px solid var(--line);

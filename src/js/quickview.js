@@ -6,7 +6,7 @@ import { say } from './commentary.js';
 import { sceneLive, playClip } from './clips.js';
 import { decision, verdict } from './dugout.js';
 import { play } from './sound.js';
-import { TALK, slot, step, record, later, stopTimer, finish, scorers, onTop, acesBtn } from './matchview.js';
+import { TALK, slot, step, record, later, stopTimer, finish, scorers, flush, onTop, acesBtn } from './matchview.js';
 
 const PACE = 55;
 const LATE = 70;
@@ -162,10 +162,11 @@ on({
   qclip: (i) => {
     const L = A.live;
     const e = L.M.ev[+i];
-    if (!e?.l) return;
+    if (!e?.l && !e?.clip) return;
+    if (!L.quick && L.stage !== 'end' && !L.paused && flush(true)) return;
     stopTimer();
     if (!L.stop && !L.M.pend) L.paused = true;
     render();
-    playClip(e.l, sceneLive(L, e));
+    playClip(e.l || e.clip, sceneLive(L, e));
   },
 });

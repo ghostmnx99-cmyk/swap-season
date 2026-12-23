@@ -1,5 +1,6 @@
 // Touchline decisions. Each one is built from what is really happening in the match, gives the manager a clue,
 // and has options worth different amounts. Nothing is timed and nothing needs quick fingers.
+import { swingOf } from './momentum.js';
 import { hash } from './rng.js';
 import { fit, GROUP } from './team.js';
 import { trait } from './traits.js';
@@ -519,7 +520,7 @@ export const MOMENTS = {
     };
   },
   pressure(M, i) {
-    const v = (i ? -1 : 1) * (M.mo[M.mo.length - 1] || 0);
+    const v = (i ? -1 : 1) * ((M.mg.flow ? swingOf(M) : M.mo).at(-1) || 0);
     if (v > -0.16) return null;
     const V = M.views();
     const x = V[i];

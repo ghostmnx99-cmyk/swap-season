@@ -670,18 +670,19 @@ export class Stage {
     this.loop = this.loop.bind(this);
   }
   /** Starts a clip. Returns how long until the shot is decided, and until the clip ends, in real milliseconds. */
-  play(scene, rate = 1) {
+  play(scene, rate = 1, brief = false) {
     const c = (this.c = script(scene));
     const rm = still();
     c.rate = rate;
-    c.t = rm ? c.th : 0;
+    const t0 = brief && !rm ? Math.max(0, c.ts - 1500) : 0;
+    c.t = rm ? c.th : t0;
     c.fixed = rm;
-    c.w0 = performance.now();
+    c.w0 = performance.now() - t0 / rate;
     this.cam = null;
     this.ph = new Map();
     this.pr = new Map();
     requestAnimationFrame(this.loop);
-    return rm ? { hit: 700, end: 2600 } : { hit: c.th / rate, end: c.T / rate };
+    return rm ? { hit: 700, end: 2600 } : { hit: (c.th - t0) / rate, end: (c.T - t0) / rate };
   }
   stop() {
     if (this.c) {
