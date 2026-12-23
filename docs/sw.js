@@ -1,5 +1,5 @@
 // Offline support. The version line is filled in by the build, so every release gets a fresh cache.
-const V = '2026.12.23-990d5d',
+const V = '2026.12.23-288574',
   C = 'swap-season-' + V;
 const FILES = [
   './',

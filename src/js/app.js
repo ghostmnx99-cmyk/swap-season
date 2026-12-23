@@ -43,14 +43,14 @@ on({
 });
 // --- screens -------------------------------------------------------------------
 const NAV = [
-  ['hub', 'Season'],
-  ['team', 'Team'],
-  ['table', 'Table'],
-  ['fixtures', 'Fixtures'],
-  ['stats', 'Stats'],
-  ['market', 'Transfers'],
-  ['career', 'Career'],
-  ['what', 'What if'],
+  ['hub', 'Season', 'hub'],
+  ['team', 'Team', 'team'],
+  ['table', 'Table', 'table'],
+  ['fixtures', 'Fixtures', 'cal'],
+  ['stats', 'Stats', 'bars'],
+  ['market', 'Transfers', 'swap'],
+  ['career', 'Career', 'career'],
+  ['what', 'What if', 'what'],
 ];
 const V = {
   hub: () => (A.G.over ? endView() : hubView()),
@@ -75,22 +75,26 @@ const SCREENS = {
   badges: badgesView,
 };
 const cur = () => (A.screen === 'hub' ? A.tab.main || 'hub' : '');
+const where = (k) => (cur() === k || (k === 'hub' && cur() === 'end') ? 'aria-current="page"' : '');
+const mail = (k) => (k === 'hub' && unread(A.G) ? `<span class="cnt">${unread(A.G)}</span>` : '');
+const theClub = () =>
+  `${cb(YOU)}<span>${esc(A.G.clubs[YOU].name)}<small>${A.G.over ? 'Season finished' : `Matchday ${A.G.round} of 38`}</small></span>`;
+/** The bar along the top: always on phones, and on pages outside a season. */
 function head() {
   const G = A.G && !['home', 'saves', 'data', 'badges'].includes(A.screen);
-  const c = cur();
-  const nav = G && A.screen === 'hub';
-  return `<header class="top"><div class="in"><button class="brand" ${act(G ? 'tab' : 'home', G ? 'hub' : undefined)} ${A.screen === 'live' ? 'disabled' : ''}>${G ? `${cb(YOU)}<span>${esc(A.G.clubs[YOU].name)}</span>` : `${badge({ shape: 'shield', pattern: 'sash', emblem: 'none', c1: '#ffffff', c2: '#14603d', rim: '#ffffff' })}<span>Swap Season</span>`}</button>${nav ? `<nav class="nav" aria-label="Main">${NAV.map(([k, l]) => `<button ${act('tab', k)} ${c === k || (k === 'hub' && c === 'end') ? 'aria-current="page"' : ''}>${l}${k === 'hub' && unread(A.G) ? `<span class="cnt">${unread(A.G)}</span>` : ''}</button>`).join('')}<button ${act('menu')}>Menu</button></nav>` : ''}<button class="icb ${nav ? '' : 'right'}" ${act('theme')} aria-label="Switch between light and dark">${ic.sun}</button></div></header>`;
+  return `<header class="top"><div class="in"><button class="brand" ${act(G ? 'tab' : 'home', G ? 'hub' : undefined)} ${A.screen === 'live' ? 'disabled' : ''}>${G ? theClub() : `${badge({ shape: 'shield', pattern: 'sash', emblem: 'none', c1: '#ffffff', c2: '#14603d', rim: '#ffffff' })}<span>Swap Season</span>`}</button><button class="icb right" ${act('theme')} aria-label="Switch between light and dark">${ic.sun}</button></div></header>`;
 }
-const bar = () => {
-  const c = cur();
-  const l = [
-    ['hub', 'Season', ic.hub],
-    ['team', 'Team', ic.team],
-    ['table', 'Table', ic.table],
-    ['career', 'Career', ic.career],
-  ];
-  return `<nav class="tabbar" aria-label="Main">${l.map(([k, t, i]) => `<button ${act('tab', k)} ${c === k || (k === 'hub' && c === 'end') ? 'aria-current="page"' : ''}>${i}${t}${k === 'hub' && unread(A.G) ? `<span class="cnt">${unread(A.G)}</span>` : ''}</button>`).join('')}<button ${act('menu')} ${['fixtures', 'stats', 'market', 'what'].includes(c) ? 'aria-current="page"' : ''}>${ic.more}More</button></nav>`;
-};
+/** Wide screens: every page of the season, one press away. */
+const sidebar = () =>
+  `<aside class="sidebar"><button class="brand" ${act('tab', 'hub')}>${theClub()}</button><nav aria-label="Main">${NAV.map(([k, l, i]) => `<button ${act('tab', k)} ${where(k)}>${ic[i]}${l}${mail(k)}</button>`).join('')}</nav><div class="ft"><button ${act('theme')}>${ic.sun}Light or dark</button><button ${act('menu')}>${ic.more}Menu</button></div></aside>`;
+/** Phones and tablets: the four pages you use most, and the rest under More. */
+const bar = () =>
+  `<nav class="tabbar" aria-label="Main">${NAV.filter((x) => ['hub', 'team', 'table', 'career'].includes(x[0]))
+    .map(([k, l, i]) => `<button ${act('tab', k)} ${where(k)}>${ic[i]}${l}${mail(k)}</button>`)
+    .join(
+      '',
+    )}<button ${act('menu')} ${['fixtures', 'stats', 'market', 'what'].includes(cur()) ? 'aria-current="page"' : ''}>${ic.more}More</button></nav>`;
+let shown = '';
 function render() {
   if (A.screen === 'live' && A.live && liveUpdate()) return;
   const f = document.activeElement;
@@ -99,7 +103,12 @@ function render() {
   const S = A.screen;
   const body = (SCREENS[S] || V[cur()])();
   paint(inGame() ? A.G.clubs[YOU] : null);
-  $('#app').innerHTML = `${head()}<main id="main">${body}</main>${S === 'hub' && A.G ? bar() : ''}`;
+  const side = S === 'hub' && A.G;
+  const page = S + cur(); // only a change of page is animated, not every update
+  document.body.className = `${side ? 'has-side' : ''} ${S === 'live' && A.live?.stage !== 'end' ? 'playing' : ''}`;
+  $('#app').innerHTML =
+    `${side ? sidebar() : ''}${head()}<main id="main" class="${page === shown ? '' : 'enter'}">${body}</main>${side ? bar() : ''}`;
+  shown = page;
   if (S === 'live') liveMount();
   if (S === 'home') demo($('#demo'), $('#demot'));
   document.querySelectorAll('.tabs').forEach((e, i) => {
@@ -157,20 +166,24 @@ on({
   data: () => goto('data'),
   badges: () => goto('badges'),
   resume: () => startLive(true),
-  menu: () =>
+  menu: () => {
+    const b = (l) =>
+      `<div class="grid menu">${l.map(([a, v, t, i]) => `<button class="btn" ${act(a, v)}>${ic[i]}${t}</button>`).join('')}</div>`;
     dialog(
       'Menu',
-      `<div class="stack">${[
-        ['fixtures', 'Fixtures and results'],
-        ['stats', 'Stats and injuries'],
-        ['market', 'Transfers'],
-        ['what', 'What if'],
-      ]
-        .map(([k, l]) => `<button class="btn" style="width:100%" ${act('tab', k)}>${l}</button>`)
-        .join(
-          '',
-        )}<button class="btn" style="width:100%" ${act('saves')}>Saves, and move my save</button><button class="btn" style="width:100%" ${act('badges')}>Club badges</button><button class="btn" style="width:100%" ${act('data')}>About the data</button><button class="btn" style="width:100%" ${act('home')}>Main menu</button></div>`,
-    ),
+      `<h3 style="margin-bottom:10px">Your season</h3>${b([
+        ['tab', 'fixtures', 'Fixtures', 'cal'],
+        ['tab', 'stats', 'Stats', 'bars'],
+        ['tab', 'market', 'Transfers', 'swap'],
+        ['tab', 'what', 'What if', 'what'],
+      ])}<h3 style="margin:20px 0 10px">The game</h3>${b([
+        ['saves', undefined, 'Saves, and move my save', 'grip'],
+        ['badges', undefined, 'Club badges', 'star'],
+        ['data', undefined, 'About the data', 'table'],
+        ['home', undefined, 'Main menu', 'hub'],
+      ])}`,
+    );
+  },
   new: async (mode) => {
     if (A.G) await A.saveNow();
     A.G = null;

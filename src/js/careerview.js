@@ -135,7 +135,7 @@ export function careerView() {
   const got = Object.keys(ACH).filter((k) => c.ach[k]);
   const left = Object.keys(ACH).filter((k) => !c.ach[k]);
   const titles = c.hist.filter((h) => h.pos === 1).length;
-  return `<div class="stack"><h1>Career</h1><div class="grid g2"><div class="stack">${jobCard(G).replace(/<button class="lnk".*?<\/button>/, '')}${mgrCard(G)}<div class="card"><h3>Seasons</h3><table><thead><tr><th class="t">Season</th><th class="t">Club</th><th>Place</th><th>Pts</th><th class="t">Target</th></tr></thead><tbody><tr class="you"><td class="t">${seasonName(G)}</td><td class="t"><span class="clb">${cb(YOU, 'bdg s')}<span class="ell">${esc(cname(YOU))}</span></span></td><td>${me.p ? ord(me.pos) : '–'}</td><td>${me.pts}</td><td class="t muted">${G.over ? '' : 'Now'}</td></tr>${c.hist
+  return `<div class="stack"><h1>Career</h1><div class="grid g2"><div class="stack">${jobCard(G).replace(/<button class="lnk".*?<\/button>/, '')}${mgrCard(G)}<div class="card seas"><h3>Seasons</h3><div class="tw"><table><thead><tr><th class="t">Season</th><th class="t">Club</th><th>Place</th><th>Pts</th><th class="t">Target</th></tr></thead><tbody><tr class="you"><td class="t">${seasonName(G)}</td><td class="t"><span class="clb">${cb(YOU, 'bdg s')}<span class="ell">${esc(cname(YOU))}</span></span></td><td>${me.p ? ord(me.pos) : '–'}</td><td>${me.pts}</td><td class="t muted">${G.over ? '' : 'Now'}</td></tr>${c.hist
     .slice()
     .reverse()
     .map(
@@ -144,7 +144,7 @@ export function careerView() {
     )
     .join(
       '',
-    )}</tbody></table>${titles ? `<p style="margin-top:10px"><b>${titles}</b> league title${titles > 1 ? 's' : ''}.</p>` : ''}</div>
+    )}</tbody></table></div>${titles ? `<p style="margin-top:10px"><b>${titles}</b> league title${titles > 1 ? 's' : ''}.</p>` : ''}</div>
   ${
     c.hist.length
       ? `<div class="card"><h3>Roll of honour</h3><ul class="li">${c.hist

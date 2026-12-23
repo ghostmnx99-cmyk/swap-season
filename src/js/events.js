@@ -442,6 +442,264 @@ export const EV = {
       ],
     ],
   },
+  virus: {
+    gen: () => ({
+      from: 'Club doctor',
+      subj: 'A bug is going round',
+      text: 'Three players have gone home from training looking green. It could spread before the weekend.',
+    }),
+    opts: [
+      [
+        'Close the training ground for two days',
+        (G) => {
+          squadOf(G, YOU).forEach((p) => (p.dev = (p.dev || 0) - 0.05));
+          return 'A quiet week. Nobody else goes down with it.';
+        },
+      ],
+      [
+        'Carry on, and wash your hands',
+        (G, m) => {
+          const bad = hash(G.seed, m.id, 'v') % 100 < 45;
+          if (bad) {
+            squadOf(G, YOU)
+              .filter((p) => hash(G.seed, m.id, p.id) % 3 === 0)
+              .forEach((p) => (p.fit = Math.max(40, p.fit - 18)));
+          }
+          return bad ? 'It spreads. Several players will be short of energy.' : 'You get away with it.';
+        },
+      ],
+    ],
+  },
+  bus: {
+    gen: (G) =>
+      myFx(G, G.round)?.a === YOU
+        ? {
+            from: 'Kit manager',
+            subj: 'The team bus has broken down',
+            text: 'You are on the hard shoulder with two hours to go. The driver says it is “probably the alternator”.',
+          }
+        : null,
+    opts: [
+      [
+        'Order twelve taxis',
+        (G) => {
+          cash(G, -0.1);
+          team(G, 2);
+          return 'You arrive like a wedding party. £0.1m, and worth it for the photographs.';
+        },
+      ],
+      [
+        'Get out and push',
+        (G) => {
+          team(G, 6);
+          squadOf(G, YOU).forEach((p) => (p.fit = Math.max(40, p.fit - 3)));
+          return 'It starts first time. The players sing all the way there on slightly tired legs.';
+        },
+      ],
+      [
+        'Wait for the repair van',
+        (G) => {
+          team(G, -3);
+          return 'It takes ninety minutes. So does the grumbling.';
+        },
+      ],
+    ],
+  },
+  prank: {
+    gen: (G, r) => {
+      const l = squadOf(G, YOU).filter((p) => p.id !== G.clubs[YOU].cap);
+      const p = pick(r, l);
+      return {
+        p: p.id,
+        from: 'Assistant',
+        subj: 'Popcorn',
+        text: `Somebody has filled your car with popcorn. ${p.n} is trying very hard not to laugh.`,
+      };
+    },
+    opts: [
+      [
+        'Get him back',
+        (G, m) => {
+          team(G, 5);
+          mor(P(G, m), 5);
+          return `${P(G, m).n} finds his boots in the freezer. The dressing room has not been this loud for weeks.`;
+        },
+      ],
+      [
+        'Make him clean it, one piece at a time',
+        (G, m) => {
+          team(G, 2);
+          mor(P(G, m), -3);
+          return 'It takes him four hours. Everyone brings a chair.';
+        },
+      ],
+      [
+        'Remind everyone this is a place of work',
+        (G) => {
+          team(G, -4);
+          board(G, 2);
+          return 'Silence. The board approve. Your seats still crunch.';
+        },
+      ],
+    ],
+  },
+  armband: {
+    gen: (G) => {
+      const c = G.players[G.clubs[YOU].cap];
+      const l = G.clubs[YOU].xi
+        .map((x) => G.players[x])
+        .filter((p) => p && p !== c && p.age >= 24)
+        .sort((a, b) => b.ovr - a.ovr);
+      if (!c || c.c !== YOU || !l[0]) return null;
+      return {
+        p: l[0].id,
+        from: 'Senior players',
+        subj: 'Who should wear the armband?',
+        text: `Some of the players think ${l[0].n} should be captain instead of ${c.n}.`,
+      };
+    },
+    opts: [
+      [
+        'Change the captain',
+        (G, m) => {
+          const c = G.players[G.clubs[YOU].cap];
+          G.clubs[YOU].cap = m.p;
+          if (c) mor(c, -12);
+          mor(P(G, m), 12);
+          return `${P(G, m).n} is your new captain. ${c?.n || 'The old one'} hands over the armband without a word.`;
+        },
+      ],
+      [
+        'Back your captain',
+        (G, m) => {
+          const c = G.players[G.clubs[YOU].cap];
+          if (c) mor(c, 10);
+          mor(P(G, m), -3);
+          return 'That is the end of the discussion.';
+        },
+      ],
+      [
+        'Let the players vote',
+        (G, m) => {
+          const y = hash(G.seed, m.id, 'vote') % 2;
+          if (y) G.clubs[YOU].cap = m.p;
+          team(G, 3);
+          return y
+            ? `${P(G, m).n} wins the vote. The players like being asked.`
+            : 'They vote to keep things as they are.';
+        },
+      ],
+    ],
+  },
+  hotel: {
+    gen: (G) =>
+      myFx(G, G.round)?.a === YOU
+        ? {
+            from: 'Assistant',
+            subj: 'Fireworks at 3am',
+            text: 'Their supporters have found out which hotel you are in. Nobody is sleeping.',
+          }
+        : null,
+    opts: [
+      [
+        'Move hotel in the middle of the night',
+        (G) => {
+          cash(G, -0.1);
+          return 'Six hours of sleep in the end. It could have been worse.';
+        },
+      ],
+      [
+        'Late breakfast, and use it as fuel',
+        (G) => {
+          team(G, 5);
+          squadOf(G, YOU).forEach((p) => (p.fit = Math.max(40, p.fit - 5)));
+          return 'They are tired and very, very motivated.';
+        },
+      ],
+    ],
+  },
+  letter: {
+    gen: () => ({
+      from: 'Ella, aged 8',
+      subj: 'Please can we win',
+      text: '“Dear manager, I have drawn a new tactic. It is a dragon. Can I be the mascot? From Ella.”',
+    }),
+    opts: [
+      [
+        'Invite her to be mascot',
+        (G) => {
+          fans(G, 5);
+          team(G, 2);
+          return 'She walks out with your captain and tells him to mark the dragon.';
+        },
+      ],
+      [
+        'Put the dragon on the tactics board',
+        (G) => {
+          team(G, 4);
+          return 'It stays there all season. Nobody is allowed to rub it out.';
+        },
+      ],
+    ],
+  },
+  grass: {
+    gen: (G) =>
+      myFx(G, G.round)?.h === YOU
+        ? {
+            from: 'Head groundsman',
+            subj: 'How do you want the grass?',
+            text: 'Home match coming up. I can leave it long and heavy, or cut it short and water it.',
+          }
+        : null,
+    opts: [
+      [
+        'Short and wet',
+        (G) => {
+          squadOf(G, YOU)
+            .filter((p) => p.mid >= 76)
+            .forEach((p) => (p.form = Math.min(2, +(p.form + 0.3).toFixed(2))));
+          return 'Like a snooker table. Your passers are delighted.';
+        },
+      ],
+      [
+        'Long and heavy',
+        (G) => {
+          squadOf(G, YOU)
+            .filter((p) => p.def >= 76)
+            .forEach((p) => (p.form = Math.min(2, +(p.form + 0.3).toFixed(2))));
+          return 'It is like running through soup. Your defenders are delighted.';
+        },
+      ],
+    ],
+  },
+  film: {
+    gen: (G) =>
+      G.bank === null
+        ? null
+        : {
+            from: 'Commercial team',
+            subj: 'A documentary crew wants in',
+            text: 'Cameras in the dressing room for a month, and £6m for the budget. The players are not sure.',
+          },
+    opts: [
+      [
+        'Let them in',
+        (G) => {
+          cash(G, 6);
+          team(G, -4);
+          fans(G, 4);
+          return '£6m banked. One player has started doing his hair before training.';
+        },
+      ],
+      [
+        'What happens in here stays in here',
+        (G) => {
+          team(G, 4);
+          return 'A cheer goes up from behind the door. They were listening.';
+        },
+      ],
+    ],
+  },
   bid: {
     gen: (G, r) => {
       if (!winOpen(G)) return null;
@@ -516,7 +774,7 @@ export function inbox(G) {
     mail(G, k, { ...e, opts: EV[k].opts.map((o) => o[0]) });
     if (k !== 'bid') {
       c.last.push(k);
-      if (c.last.length > 5) c.last.shift();
+      if (c.last.length > 11) c.last.shift();
     }
     break;
   }

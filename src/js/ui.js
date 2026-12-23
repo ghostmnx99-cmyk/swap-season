@@ -14,6 +14,7 @@ import {
 import { clubBadge, ink, contrast } from './badge.js';
 import { face } from './looks.js';
 import { POS_NAME } from './team.js';
+import { trait, traitName, TRAITS } from './traits.js';
 import data from '../data/league.json';
 export const D = data;
 export const A = { screen: 'home', G: null, draft: null, tab: {}, live: null };
@@ -51,7 +52,15 @@ export const ic = {
   hub: I('<path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/>'),
   team: I('<path d="M8 4 3 7l2 4 2-1v10h10V10l2 1 2-4-5-3a4 4 0 0 1-8 0z"/>'),
   table: I('<path d="M4 6h16M4 12h16M4 18h16M9 4v16"/>'),
-  what: I('<path d="M4 20V11M10 20V4M16 20v-7M21 20H3"/>'),
+  cal: I('<path d="M4 6h16v14H4zM4 11h16M8 3v5M16 3v5"/>'),
+  bars: I('<path d="M5 20v-8M12 20V5M19 20v-5"/>'),
+  swap: I('<path d="M4 8h15l-4-4M20 16H5l4 4"/>'),
+  tac: I('<path d="M4 4l5 5M9 4 4 9M15 15l5 5M20 15l-5 5M7 20c0-7 9-5 10-14"/>'),
+  sub: I('<path d="M7 20V5M3 9l4-4 4 4M17 4v15M13 15l4 4 4-4"/>'),
+  horn: I('<path d="M4 10v4h3l9 4V6L7 10zM19 9.500a4 4 0 0 1 0 5M8 14l1 5h3"/>'),
+  go: I('<path d="M7 4.500v15l13-7.500z"/>', 1),
+  hold: I('<path d="M6 4.500h4.500v15H6zM13.500 4.500H18v15h-4.500z"/>', 1),
+  what: I('<circle cx="12" cy="12" r="9"/><path d="M9 9.500a3 3 0 1 1 3 3.500v1M12 17v.01"/>'),
   more: I('<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="4"/>'),
   x: I('<path d="M6 6l12 12M18 6 6 18"/>'),
   ok: I('<path d="m4 13 5 5L20 7" stroke-width="3"/>'),
@@ -109,7 +118,7 @@ export const nm2 = (id) =>
 export const vsBar = (h, a, mid) => {
   const x = club(h);
   const y = club(a);
-  return `<div class="vs" style="--h1:${x.c1};--h2:${x.c2};--hi:${ink(x.c1)};--a1:${y.c1};--a2:${y.c2};--ai:${ink(y.c1)}"><div class="hm">${cb(h, 'bdg l')}<h2>${esc(x.name)}</h2></div><div class="mid">${mid}</div><div class="aw">${cb(a, 'bdg l')}<h2>${esc(y.name)}</h2></div></div>`;
+  return `<div class="vs" style="--h1:${x.c1};--h2:${x.c2};--a1:${y.c1};--a2:${y.c2}"><div class="hm">${cb(h, 'bdg l')}<h2>${esc(x.name)}</h2></div><div class="mid">${mid}</div><div class="aw">${cb(a, 'bdg l')}<h2>${esc(y.name)}</h2></div></div>`;
 };
 const mixHex = (a, b, t) =>
   '#' +
@@ -120,21 +129,38 @@ const mixHex = (a, b, t) =>
         .padStart(2, '0'),
     )
     .join('');
+const lively = (c) => {
+  const v = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+  return Math.max(...v) - Math.min(...v) > 50;
+};
+/** A club's own colour, made lighter or darker only as far as it takes to stand out on the background. */
+export function clubColour(c, bg, dark) {
+  const l = [c.c1, c.c2].filter(Boolean);
+  const seen = l.find((x) => contrast(x, bg) > 3);
+  // a navy that would have to turn lilac to be seen on a dark page gives way to the second colour
+  let k = l.find((x) => lively(x) && (contrast(x, bg) > 1.45 || !seen)) || seen || l[0];
+  for (let i = 0; i < 24 && (contrast(k, bg) < 3.3 || contrast(k, ink(k)) < 4.6); i++) {
+    k = mixHex(k, dark ? '#ffffff' : '#000000', 0.08);
+  }
+  return k;
+}
 /** The page wears the colours of the club you manage. */
 export function paint(c) {
   const e = document.documentElement;
   const dark = e.dataset.theme === 'dark';
-  const bg = dark ? '#141413' : '#ffffff';
-  const l = c ? [c.c1, c.c2] : ['#14603d'];
-  const k = l.find((x) => contrast(x, bg) > 1.9) || (dark ? '#f3f1ec' : '#161616');
+  const card = dark ? '#18242e' : '#ffffff';
+  const k = clubColour(c || { c1: dark ? '#3aa873' : '#14603d' }, card, dark);
+  const side = mixHex('#101d27', clubColour(c || { c1: '#14603d' }, '#ffffff', false), 0.2);
   for (const [n, v] of [
     ['--club', k],
     ['--clubink', ink(k)],
-    ['--you', mixHex(bg, k, dark ? 0.3 : 0.13)],
+    ['--you', mixHex(card, k, dark ? 0.17 : 0.12)],
+    ['--side', side],
+    ['--bg', mixHex(dark ? '#0c141b' : '#e9eef1', k, dark ? 0.03 : 0.035)],
   ]) {
     e.style.setProperty(n, v);
   }
-  document.querySelector('meta[name=theme-color]')?.setAttribute('content', k);
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', side);
 }
 export const pface = (p, cls) => {
   const c = club(p.c === GONE ? p.c0 : p.c);
@@ -263,9 +289,9 @@ on({
     }
     dialog(
       p.f || p.n,
-      `<div class="row wrap">${pface(p, 'face l')}<div class="grow"><p class="b row" style="gap:6px">${cb(p.c === GONE ? p.c0 : p.c, 'bdg s')}${esc(cname(p.c))}</p><p class="muted">${p.pos.map((x) => POS_NAME[x]).join(', ')}</p><p class="muted">${natAge(p)}</p></div><div style="text-align:center">${ovr(p.ovr)}<p class="b num">${money(p.val)}</p></div></div>
+      `<div class="row wrap">${pface(p, 'face l')}<div class="grow"><p class="b row" style="gap:6px">${cb(p.c === GONE ? p.c0 : p.c, 'bdg s')}${esc(cname(p.c))}</p><p class="muted">${p.pos.map((x) => POS_NAME[x]).join(', ')}</p><p class="muted">${natAge(p)}</p>${trait(p) ? `<p style="margin-top:6px"><span class="trait">${traitName(p)}</span></p>` : ''}</div><div style="text-align:center">${ovr(p.ovr)}<p class="b num">${money(p.val)}</p></div></div>
   ${st ? `<p class="note err" style="margin-top:14px">${esc(st)}.</p>` : ''}<div style="margin-top:14px">${att.map(([n, v]) => `<div class="att"><span>${n}</span><span class="meter"><i style="width:${v}%"></i></span><b class="num">${v}</b></div>`).join('')}</div>
-  <p class="sm muted" style="margin-top:10px">Ratings, positions and value are this game’s estimates, not official figures.${p.un ? ` Not verified: ${p.un.join(', ')}.` : ''}</p>
+  <p class="sm muted" style="margin-top:10px">Ratings, positions and value are this game’s estimates, not official figures.${trait(p) ? ` <b>${traitName(p)}:</b> ${TRAITS[trait(p)][1]}` : ''}${p.un ? ` Not verified: ${p.un.join(', ')}.` : ''}</p>
   ${s ? `<div class="tw" style="margin-top:14px"><table><thead><tr><th>Mins</th><th>Goals</th><th>Assists</th><th>Clean sheets</th><th>Yellow</th><th>Red</th><th>Avg rating</th></tr></thead><tbody><tr><td>${s.min}</td><td>${s.g}</td><td>${s.a}</td><td>${s.cs}</td><td>${s.y}</td><td>${s.r}</td><td>${s.rn ? avg(p).toFixed(2) : '–'}</td></tr></tbody></table></div>` : ''}${G && p.c === YOU ? `<div class="card" style="margin-top:14px"><div class="att"><span>Morale</span><span class="meter"><i class="${p.mor < 40 ? 'over' : ''}" style="width:${p.mor}%"></i></span><b class="num">${p.mor}</b></div><div class="att"><span>Fitness</span><span class="meter"><i style="width:${p.fit}%"></i></span><b class="num">${p.fit}</b></div><p class="sm" style="margin-top:8px">${p.pot > p.ovr + 1 ? `Coaches think he could reach about <b>${p.pot}</b>. Regular matches speed that up.` : p.age >= 32 ? 'Past his peak. His ratings will slowly drop.' : 'Close to his best level.'}</p></div>` : ''}${G && p.c === YOU && A.playerTalk ? A.playerTalk(p) : ''}${G && A.playerShots ? A.playerShots(p) : ''}${mk ? `<div class="stack" style="margin-top:16px">${mk}</div>` : ''}`,
     );
   },

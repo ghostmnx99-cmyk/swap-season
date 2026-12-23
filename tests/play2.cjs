@@ -124,7 +124,8 @@ const V = {
     ok(r[1] <= g * 2, `goal animations ${r[1]} for ${g} goals`);
     ok(r[2] === 0, 'feed lines rebuilt ' + r[2]);
     if (await G('A=>A.live.M.min<44')) {
-      await p.locator('[data-act=shout][data-v=encourage]').click();
+      await c('[data-act=shouts]');
+      await p.locator('[data-act=shout][data-v=long]').click();
       ok(await G('A=>A.live.M.ev.some(e=>e.t==="shout")'), 'shout');
     }
     // force a goal and check the banner and flash happen once
@@ -172,6 +173,7 @@ const V = {
       await p.waitForTimeout(1500);
       await shot('penkick' + us);
       await p.waitForTimeout(1500);
+      if (!(await p.locator('.mopt[open]').count())) await c('[data-act=mopt]');
       await c('[data-act=clips]');
       await c('[data-act=clips]');
       await c('[data-act=rewatch]');

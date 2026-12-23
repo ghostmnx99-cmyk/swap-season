@@ -3,6 +3,7 @@ import { rng, hash } from './rng.js';
 import { YOU, squadOf, table, unavailable } from './season.js';
 import { GROUP, teamRating } from './team.js';
 import { inbox } from './events.js';
+import { arcRound } from './arcs.js';
 import { checkAch } from './achievements.js';
 
 export const WIN1 = ['2027-01-01', '2027-02-01', '2026-09-01'];
@@ -238,4 +239,5 @@ export function afterRound(G, r) {
   } else if (c.board > 45) c.warned = false;
   c.fresh = checkAch(G, f, s, T, me, op);
   inbox(G);
+  arcRound(G);
 }

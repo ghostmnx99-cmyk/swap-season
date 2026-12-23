@@ -3,7 +3,7 @@
 cd "$(dirname "$0")/.."; S=${1:-/tmp/swap-shots}; mkdir -p "$S"; L=$S/logs; mkdir -p "$L"; r=0
 go() { local n=$1; shift; ("$@" > "$L/$n.txt" 2>&1; echo $? > "$L/$n.rc") & P+=($!); }
 (cd docs && exec python3 -m http.server 8133 >/dev/null 2>&1) & srv=$!; trap 'kill $srv 2>/dev/null' EXIT; sleep 1
-P=(); go unit node tests/unit.mjs; go physics node tests/physics.mjs 38; go agree node tests/agree.mjs 1 30 .6; go pwa node tests/pwa.cjs; go oldsave node tests/oldsave.cjs http://localhost:8133/; wait "${P[@]}"
+P=(); go contrast node tests/contrast.cjs http://localhost:8133/; go unit node tests/unit.mjs; go physics node tests/physics.mjs 38; go agree node tests/agree.mjs 1 30 .6; go pwa node tests/pwa.cjs; go oldsave node tests/oldsave.cjs http://localhost:8133/; wait "${P[@]}"
 P=(); go ui bash tests/run-ui.sh "$S"; wait "${P[@]}"
 P=(); go pitch node tests/pitch.cjs http://localhost:8133/; for w in "390 844" "820 1100"; do go "webkit-${w% *}" env NO_PROXY=localhost,127.0.0.1 xvfb-run -a python3 tests/webkit.py http://localhost:8133/ "$S/wk" $w; done; wait "${P[@]}"
 for f in "$L"/*.rc; do n=$(basename "$f" .rc); if [ "$(cat "$f")" = 0 ]; then echo "ok   $n"; else echo "FAIL $n"; tail -6 "$L/$n.txt" | cut -c1-300; r=1; fi; done; exit $r

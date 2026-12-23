@@ -155,6 +155,8 @@ export function nextSeason(G0, job) {
   const r = rng(hash(G.seed, 'summer', c.season));
   const nm = (id) => (id ? G.players[id].n : '');
   const notes = [];
+  c.arc = c.told = c.press = null;
+  c.arcNext = 0;
   c.hist.push({
     s: seasonName(G),
     club: G.clubs[YOU].name,

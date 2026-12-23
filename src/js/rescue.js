@@ -167,7 +167,7 @@ export function stage(D, m) {
       continue;
     }
     if (M.pend || M.min !== m.at) continue;
-    G.live = { i: f.i, acts: [], min: m.at, auto: true, askAt: m.at, mg: 2 };
+    G.live = { i: f.i, acts: [], min: m.at, auto: true, askAt: m.at, mg: 3 };
     return { G, f, tries: k + 1 };
   }
   return null;

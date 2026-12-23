@@ -29,6 +29,10 @@ import { roundUp } from '../src/js/achievements.js';
 import { protectedReason, counts, MIN, POS } from '../src/js/team.js';
 import '../src/js/match.js';
 import { LIVE } from '../src/js/aces.js';
+import { MOMENTS } from '../src/js/moments.js';
+import { INCIDENTS, longShot } from '../src/js/incidents.js';
+import { trait } from '../src/js/traits.js';
+import { ARCS, arcNow, pickArc, pressAfter, backPage } from '../src/js/arcs.js';
 import { goalText, progress, takeReward, PAY } from '../src/js/chapters.js';
 import { autoRound, digest, ORDERS } from '../src/js/autopilot.js';
 import { MISSIONS, daily, stage, starsFor } from '../src/js/rescue.js';
@@ -229,7 +233,9 @@ t('every shot has a place that fits its result', () => {
       for (const h of f.sh) {
         c[h.s]++;
         assert(h.x >= 0 && h.x <= 100 && h.y > 0 && h.y < 50);
-        if (h.o === 'goal') {
+        if (h.k === 'long') assert(h.y > 21 && h.y < 40, 'long shots are long: ' + h.y);
+        if (h.o === 'goal' && h.k === 'long') sc[h.s]++;
+        else if (h.o === 'goal') {
           sc[h.s]++;
           dg += Math.hypot((h.x - 50) * 0.68, h.y);
           n++;
@@ -276,6 +282,109 @@ t('managed match: talks, shouts and aimed penalties replay identically', () => {
     assert.equal(run(), run());
   }
   assert(pens > 40 && pg / pens > 0.62 && pg / pens < 0.9, `${pg}/${pens}`);
+});
+t('incidents: every kind turns up, replays identically, and stops for the manager', () => {
+  const seen = new Set();
+  const G = takeOver('FUL');
+  const mine = G.fx.filter((x) => x.h === YOU || x.a === YOU);
+  for (let k = 0; k < 220; k++) {
+    G.seed = 900 + k;
+    const run = () => {
+      const M = buildMatch(G, mine[k % 38]);
+      const i = M.mg.i;
+      M.ask = i;
+      while (!M.done) {
+        if (M.pend) {
+          const q = M.pend.mom;
+          seen.add(q.kind);
+          assert(q.opts.length >= 2 && q.opts.length <= 4 && q.opts[q.best], q.kind);
+          assert(q.title && q.say && q.hint && q.opts.every((o) => o.t && o.d), q.kind);
+          assert(M.choose(k % q.opts.length), q.kind);
+        } else M.step();
+        for (const s of M.s) {
+          assert(s.subs <= 5 && s.on.length + s.red === 11, `eleven or fewer: ${s.on.length}+${s.red}`);
+          assert(s.on.filter((o) => o.slot === 'GK').length === 1, 'one goalkeeper');
+          assert(new Set(s.on.map((o) => o.p.id)).size === s.on.length);
+        }
+      }
+      return clone([M.record(), M.sh, M.calls]);
+    };
+    assert.equal(run(), run());
+  }
+  const kinds = [...Object.keys(MOMENTS), ...Object.keys(INCIDENTS), 'hurt', 'ten', 'pen'];
+  assert.deepEqual(
+    kinds.filter((x) => !seen.has(x)),
+    [],
+  );
+});
+t('shooting from distance: a shout, an instruction and a trait all bring more long shots', () => {
+  const G = takeOver('NEW');
+  const mine = G.fx.filter((x) => x.h === YOU || x.a === YOU);
+  const count = (set) => {
+    let n = 0;
+    for (let k = 0; k < 60; k++) {
+      G.seed = 40 + k;
+      const M = buildMatch(G, mine[k % 38]);
+      set(M);
+      while (!M.done) {
+        M.step();
+        if (set === shout && M.min % 15 === 1) M.shout(M.mg.i, 'long');
+      }
+      n += M.sh.filter((h) => h.s === M.mg.i && h.k === 'long').length;
+    }
+    return n;
+  };
+  const none = () => {};
+  const shout = () => {};
+  const base = count(none);
+  assert(count(shout) > base * 2.5, 'shout');
+  assert(count((M) => (M.s[M.mg.i].roles = { [M.s[M.mg.i].on[8].p.id]: 'shoot' })) > base * 1.2, 'instruction');
+  const l = D.players.filter((p) => trait(p) === 'long');
+  assert(l.length > 15 && l.every((p) => longShot(p) > 55));
+  assert(D.players.filter((p) => trait(p)).length > D.players.length * 0.5);
+});
+t('storylines: each can be won, lost or settled, and never outlives its deadline', () => {
+  const seen = {};
+  for (let k = 0; k < 14; k++) {
+    let G = takeOver(['BHA', 'HUL', 'ARS', 'LEE'][k % 4]);
+    G.seed = 70 + k;
+    let open = 0;
+    while (!G.over) {
+      const v = arcNow(G);
+      if (v && !v.on) {
+        assert(v.title && v.text && v.opts.length >= 2);
+        const i = (k + G.round) % 3 === 2 ? v.opts.length - 1 : 0;
+        const r = pickArc(G, i);
+        assert(r ? r.text && !G.car.arc : arcNow(G).on && arcNow(G).left > 0);
+        (seen[v.a.k] ??= new Set()).add(r ? 'end' : 'go');
+        open = 0;
+      }
+      const a = G.car.arc;
+      playRound(G);
+      if (a && !G.car.arc && G.car.told) seen[a.k].add(G.car.told.ok > 0 ? 'won' : 'lost');
+      if (G.car.arc) assert(++open < 9, 'a story goes on too long: ' + G.car.arc.k);
+      if (G.round === 20) G = importText(exportText(G));
+    }
+    assert.deepEqual(audit(G), []);
+  }
+  assert.deepEqual(
+    Object.keys(ARCS).filter((x) => !seen[x]),
+    [],
+  );
+  const all = Object.values(seen).flatMap((x) => [...x]);
+  assert(all.includes('won') && all.includes('lost') && all.includes('end'));
+});
+t('back page and press: a headline and a question for every match', () => {
+  const G = finish(takeOver('TOT'));
+  const heads = new Set();
+  for (const f of G.fx.filter((x) => x.rev)) {
+    const b = backPage(G, f);
+    assert(b.head && b.sub && G.players[b.p] && !/undefined|NaN/.test(b.head + b.sub), JSON.stringify(b));
+    heads.add(b.head);
+    const q = pressAfter(G, f);
+    for (const o of q.opts) assert(!/undefined/.test(o[0] + o[1]()));
+  }
+  assert(heads.size >= 9, 'headlines vary: ' + heads.size);
 });
 t('chapters: every season is covered once, targets are fair and rewards are paid', () => {
   for (const start of ['md1', 'today']) {
@@ -414,7 +523,7 @@ t('your decisions change matches, replay exactly and add up', () => {
     while (!M.done) {
       if (M.pend) {
         const q = M.pend.mom;
-        assert(q.opts.length === 3 && q.best >= 0 && q.best < 3 && q.title && q.hint, 'complete decision');
+        assert(q.opts.length >= 2 && q.opts[q.best] && q.title && q.hint, 'complete decision');
         const k = how(q);
         acts.push([M.min, k]);
         M.choose(k);
@@ -425,7 +534,7 @@ t('your decisions change matches, replay exactly and add up', () => {
   };
   const a = play((q) => q.best);
   const b = play((q) => q.best);
-  const c = play((q) => (q.best + 1) % 3);
+  const c = play((q) => (q.best + 1) % q.opts.length);
   assert.equal(a.k, b.k);
   assert.notEqual(a.k, c.k);
   assert(a.acts.length >= 5);

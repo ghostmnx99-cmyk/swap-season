@@ -18,6 +18,7 @@ import {
   tname,
 } from './control.js';
 import { tactics, fitBar } from './editor.js';
+import { trait, traitName, TRAITS } from './traits.js';
 import { kits } from './highlight.js';
 import { hash } from './rng.js';
 export const sgn = (v, d = 2) => `${+v.toFixed(d) === 0 ? '' : v > 0 ? '+' : '−'}${Math.abs(v).toFixed(d)}`;
@@ -83,24 +84,29 @@ export function scene(L) {
   const at = k[q.side];
   const df = k[1 - q.side];
   const r = (i) => (hash(L.M.min, q.title, i) % 1000) / 1000;
-  const P = (x, y) => [x, 6 + (y / 52) * 95];
+  const P = (x, y) => [x, 6 + (y / 52) * (q.scene === 'long' ? 60 : 95)];
   if (q.scene === 'pen') {
     return `<svg class="scn" viewBox="0 0 100 62" aria-hidden="true"><rect width="100" height="62" fill="#1f6341"/><rect width="100" height="12" fill="#0b1018"/><g stroke="#fff" stroke-opacity=".28" stroke-width=".25">${Array.from({ length: 15 }, (_, i) => `<path d="M${22 + i * 4} 10V40"/>`).join('')}${Array.from({ length: 8 }, (_, i) => `<path d="M20 ${10 + i * 4}H80"/>`).join('')}</g><path d="M20 40V10H80V40" fill="none" stroke="#fff" stroke-width="1.6"/><path d="M0 40H100" stroke="#fff" stroke-width=".7"/><g transform="translate(50 40)"><path d="M-3 -10V0M3 -10V0" stroke="#1b1f2a" stroke-width="3"/><path d="M-5 -20H5L4 -9H-4Z" fill="#c7f464"/><path d="M-5 -19L-10 -12M5 -19L10 -12" stroke="#c7f464" stroke-width="2.4"/><circle cy="-23" r="3" fill="#c99b78"/></g><circle cx="50" cy="55" r="1.8" fill="#fff"/>${ours ? '' : q.opts.map((_, i) => mk(i + 1, [30, 50, 70][i], i === 1 ? 14.5 : 26)).join('')}</svg>`;
   }
   const shots = q.opts.map((o) => o.eff.shot || null);
-  const a0 = shots.find(Boolean)?.at;
+  const a0 = (shots.find((o) => o?.at.k === q.scene) || shots.find(Boolean))?.at;
   const ball =
     q.scene === 'corner'
       ? [a0.ax, 0.6]
       : q.scene === 'fk'
         ? [shots[0].at.x, shots[0].at.y]
-        : ours
-          ? [50, 37]
-          : [47, 31];
+        : q.scene === 'long'
+          ? [a0.x, a0.y]
+          : ours
+            ? [50, 37]
+            : [47, 31];
   const dot = (x, y, c) => `<circle cx="${x}" cy="${y}" r="2.1" fill="${c.f}" stroke="${c.r}" stroke-width=".9"/>`;
   const A2 = [];
   const D2 = [];
-  if (q.scene === 'break') {
+  if (q.scene === 'long') {
+    D2.push([38, 15], [47, 14], [57, 15], [66, 17], [44, 24], [58, 24]);
+    A2.push([36, 21], [62, 18]);
+  } else if (q.scene === 'break') {
     D2.push([44, 24], [57, 25], [72, 33]);
     A2.push([33, 32], [58, 35]);
   } else {
@@ -112,14 +118,14 @@ export function scene(L) {
     }
   }
   const bp = P(...ball);
-  return `<svg class="scn" viewBox="0 0 100 74" preserveAspectRatio="xMidYMin slice" aria-hidden="true"><rect width="100" height="74" fill="#1f6341"/>${[0, 1, 2, 3].map((i) => `<rect y="${6 + i * 20}" width="100" height="10" fill="#24704a"/>`).join('')}<g fill="none" stroke="#fff" stroke-opacity=".7" stroke-width=".5"><path d="M0 6H100M20.4 6V36H79.6V6M36.5 6V16H63.5V6M39 36a13 8 0 0 0 22 0"/></g><rect x="44.6" y="2" width="10.8" height="4" fill="#fff" fill-opacity=".25" stroke="#fff" stroke-width=".8"/>${dot(50, 7.5, { f: '#c7f464', r: '#1b1f2a' })}${D2.map(([x, y]) => dot(...P(x, y), df)).join('')}${A2.map(([x, y]) => dot(...P(x, y), at)).join('')}${
+  return `<svg class="scn" viewBox="0 0 100 74" preserveAspectRatio="xMidYMin slice" aria-hidden="true"><rect width="100" height="74" fill="#1f6341"/>${[0, 1, 2, 3].map((i) => `<rect y="${6 + i * 20}" width="100" height="10" fill="#24704a"/>`).join('')}<g fill="none" stroke="#fff" stroke-opacity=".7" stroke-width=".5"><path d="M0 6H100M20.4 6V${q.scene === 'long' ? 25 : 36}H79.6V6M36.5 6V${q.scene === 'long' ? 12.4 : 16}H63.5V6${q.scene === 'long' ? 'M39 25a13 6 0 0 0 22 0' : 'M39 36a13 8 0 0 0 22 0'}"/></g><rect x="44.6" y="2" width="10.8" height="4" fill="#fff" fill-opacity=".25" stroke="#fff" stroke-width=".8"/>${dot(50, 7.5, { f: '#c7f464', r: '#1b1f2a' })}${D2.map(([x, y]) => dot(...P(x, y), df)).join('')}${A2.map(([x, y]) => dot(...P(x, y), at)).join('')}${
     ours
       ? shots
           .map((o, i) => {
             if (!o) return '';
             const [x, y] = P(o.at.x, Math.max(o.at.y, 5));
-            const own = q.scene === 'fk' && !i;
-            return `${own ? '' : `<path d="M${bp[0]} ${bp[1]}L${x} ${y}" stroke="#fff" stroke-width=".7" stroke-dasharray="2 1.6"/>`}${own ? mk(1, x + 8, Math.min(y, 44)) : mk(i + 1, x, y)}`;
+            const own = (q.scene === 'fk' || q.scene === 'long') && !i;
+            return `${own ? '' : `<path d="M${bp[0]} ${bp[1]}L${x} ${y}" stroke="#fff" stroke-width=".7" stroke-dasharray="2 1.6"/>`}${own ? `${q.scene === 'long' ? `<path d="M${bp[0]} ${bp[1]}L50 7" stroke="#ffd84a" stroke-width=".9" stroke-dasharray="2 1.6"/>` : ''}${mk(1, x + 8, Math.min(y, q.scene === 'long' ? 46 : 44))}` : mk(i + 1, x, y)}`;
           })
           .join('')
       : ''
@@ -142,7 +148,7 @@ export function decision(L) {
     }
     return `about ${sgn(e.val || 0)} goals`;
   };
-  return `<div class="dec" role="alertdialog" aria-modal="true" aria-label="Your decision: ${esc(q.title)}" tabindex="-1"><div class="dtop"><b>Your decision</b><span class="num">${L.M.min > 90 ? '90+' : L.M.min}' · ${L.M.score.join('–')}</span></div>${q.board ? '' : `<div class="scw">${scene(L)}</div>`}<div class="dbody"><h2>${esc(q.title)}</h2><p>${esc(q.say)} <b>${esc(q.hint)}</b></p><div class="dop">${q.opts.map((o, k) => `<button ${act('call', k)}><i>${k + 1}</i><span><b>${esc(o.t)}</b><small>${esc(o.d)}${see ? ` · ${odds(o)}` : ''}</small></span></button>`).join('')}</div><button class="lnk" ${act('call', 'auto')}>Leave it to your assistant</button></div></div>`;
+  return `<div class="dec" role="alertdialog" aria-modal="true" aria-label="Your decision: ${esc(q.title)}" tabindex="-1"><div class="dtop"><b>Your decision</b><span class="num">${L.M.min > 90 ? '90+' : L.M.min}' · ${L.M.score.join('–')}</span></div>${q.board ? '' : `<div class="scw">${scene(L)}</div>`}<div class="dbody">${q.p && A.G.players[q.p] ? `<div class="who2">${pface(A.G.players[q.p])}<h2>${esc(q.title)}</h2></div>` : `<h2>${esc(q.title)}</h2>`}<p>${esc(q.say)}</p><p class="hint">${esc(q.hint)}</p><div class="dop">${q.opts.map((o, k) => `<button ${act('call', k)}><i>${k + 1}</i><span><b>${esc(o.t)}</b><small>${esc(o.d)}${see ? ` · ${odds(o)}` : ''}</small></span></button>`).join('')}</div><button class="lnk" ${act('call', 'auto')}>Leave it to your assistant</button></div></div>`;
 }
 const GR = [
   ['Wrong call', 'err'],
@@ -191,7 +197,7 @@ export function playerBox(L, id) {
           .sort((a, b) => b.ovr * fit(b, o.slot) - a.ovr * fit(a, o.slot))
           .slice(0, 5)
       : [];
-  return `<div class="row">${pface(o.p, 'face')}<div class="grow"><b>${o.slot}</b> <span class="muted">${[`${Math.round(o.e)}% energy`, l.g && `${l.g} goal${l.g > 1 ? 's' : ''}`, l.y && 'on a yellow card'].filter(Boolean).join(', ')}</span></div>${ovr(o.p.ovr)}</div>
+  return `<div class="row">${pface(o.p, 'face')}<div class="grow"><b>${o.slot}</b> <span class="muted">${[`${Math.round(o.e)}% energy`, l.g && `${l.g} goal${l.g > 1 ? 's' : ''}`, l.y && 'on a yellow card'].filter(Boolean).join(', ')}</span></div>${ovr(o.p.ovr)}</div>${trait(o.p) ? `<p class="sm" style="margin-top:10px"><span class="trait">${traitName(o.p)}</span> ${TRAITS[trait(o.p)][1]}</p>` : ''}
   ${
     V && o.slot !== 'GK'
       ? `<h3 style="margin:18px 0 8px">Instruction <span class="muted sm">${n} of ${MAXROLES} used</span></h3><div class="rls">${Object.entries(
@@ -205,7 +211,7 @@ export function playerBox(L, id) {
           .join('')}</div>`
       : ''
   }
-  <h3 style="margin:18px 0 4px">Replace him <span class="muted sm">${5 - me.subs} left</span></h3>${subs.length ? `<ul>${subs.map((p) => `<li><button class="brow" style="grid-template-columns:36px minmax(0,1fr) auto auto;background:none;border-width:1px 0 0;text-align:left;min-height:46px" ${act('lsub', p.id)} data-k="${id}"><span class="ptag">${p.pos[0]}</span><span class="b">${esc(p.n)}${fit(p, o.slot) < 0.95 ? ' <span class="sm warn">out of position</span>' : ''}</span>${fitBar(p.fit)}${ovr(p.ovr)}</button></li>`).join('')}</ul>` : '<p class="muted">No changes available.</p>'}`;
+  <h3 style="margin:18px 0 4px">Replace him <span class="muted sm">${5 - me.subs} left</span></h3>${subs.length ? `<ul>${subs.map((p) => `<li><button class="brow" style="grid-template-columns:36px minmax(0,1fr) auto auto;background:none;border-width:1px 0 0;text-align:left;min-height:46px" ${act('lsub', p.id)} data-k="${id}"><span class="ptag">${p.pos[0]}</span><span class="b">${esc(p.n)}${trait(p) === 'sub' ? ' <span class="trait">Super sub</span>' : ''}${fit(p, o.slot) < 0.95 ? ' <span class="sm warn">out of position</span>' : ''}</span>${fitBar(p.fit)}${ovr(p.ovr)}</button></li>`).join('')}</ul>` : '<p class="muted">No changes available.</p>'}`;
 }
 // --- before the match ------------------------------------------------------------
 export const famBox = (G, T, extra = 0) => {

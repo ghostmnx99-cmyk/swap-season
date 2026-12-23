@@ -9,6 +9,7 @@ import { mgrCard } from './dugout.js';
 import { level } from './control.js';
 import { isBig, bigName } from './chapters.js';
 import { chapterCard, offerCard } from './chapterview.js';
+import { arcCard, paperCard } from './arcview.js';
 import { winText } from './market.js';
 import { clubCell } from './league.js';
 
@@ -30,11 +31,10 @@ export function hubView() {
     ? `<button class="btn p big" ${act('nextRound')}>Finish matchday</button>`
     : G.live
       ? `<button class="btn p big" ${act('resume')}>Return to your match</button>`
-      : `<div class="ways"><button class="way p" ${act('prep')}><b>Prepare for the match</b><span>Plan it and play it live</span></button><button class="way" ${act('kick', 'quick')}><b>Quick match</b><span>About a minute, the big calls only</span></button><button class="way" ${act('simOpen')}><b>Simulate ahead</b><span>Your assistant takes the team</span></button></div>`;
+      : `<div class="ways"><button class="way p" ${act('prep')}><b>Prepare for the match</b><span>Plan it and play it live</span></button><button class="way" ${act('kick', 'quick')}><b>Quick match</b><span>A minute, big calls only</span></button><button class="way" ${act('simOpen')}><b>Simulate ahead</b><span>Your assistant takes over</span></button></div>`;
   return `<div class="grid g21"><div class="stack"><div class="slab ${big ? 'bigm' : ''}">${big ? `<p class="flag">${ic.star}${esc(bigName(G, f))}</p>` : ''}${vsBar(f.h, f.a, done ? f.sc.join('–') : 'v')}<div class="pad"><p class="muted">Matchday ${f.r} · ${date(f.d, { weekday: 'long', day: 'numeric', month: 'long' })} · ${esc(G.clubs[f.h].std)}${T.find((t) => t.id === o).p ? ` · ${esc(cname(o))} are ${ord(T.find((t) => t.id === o).pos)}` : ''}</p>${ways}</div></div>
   ${bad.length && !G.live && !done ? `<div class="note err">${ticks(bad.map((b) => b.t))}<div class="row wrap"><button class="btn sml p" ${act('fixteam')}>Pick the best team for me</button><button class="btn sml" ${act('tab', 'team')}>Choose myself</button></div></div>` : ''}
-  ${offerCard(G)}${chapterCard(G)}${inboxCard(G)}
-  ${last ? `<div class="card"><div class="hd"><h3>${last.rev.res === 'W' ? 'Won' : last.rev.res === 'D' ? 'Drew' : 'Lost'} ${last.sc[last.h === YOU ? 0 : 1]}–${last.sc[last.h === YOU ? 1 : 0]} against ${esc(cname(last.h === YOU ? last.a : last.h))}</h3><button class="btn sml" ${act('report', last.i)}>Full review</button></div>${ticks(last.rev.good.slice(0, 1), true)}<div style="height:8px"></div>${ticks(last.rev.bad.slice(0, 1), false)}</div>` : ''}
+  ${offerCard(G)}${arcCard(G)}${last ? paperCard(G, last) : ''}${inboxCard(G)}${chapterCard(G)}
   ${roundCard(G)}</div>
   <div class="stack"><div class="card"><div class="hd"><h3>${me.p ? `${ord(me.pos)} with ${me.pts} points` : 'The table'}</h3>${formPills(me.form)}</div><table><tbody>${near.map((t) => `<tr class="${t.id === YOU ? 'you ' : ''}z-${zone(t.pos)}"><td class="ps">${t.pos}</td><td class="t" style="max-width:0;width:100%">${clubCell(t.id)}</td><td>${t.gd > 0 ? '+' : ''}${t.gd}</td><td class="b">${t.pts}</td></tr>`).join('')}</tbody></table></div>
   ${level(G.mg).free > 0 ? mgrCard(G) : ''}${jobCard(G)}${winOpen(G) ? `<div class="card"><h3>Transfer window open</h3><p class="muted" style="margin-bottom:10px">It closes on ${winText(G)}.</p><button class="btn" ${act('tab', 'market')}>Go to transfers</button></div>` : ''}

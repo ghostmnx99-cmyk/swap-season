@@ -8,6 +8,8 @@ import { strength, xgoals, FORMATIONS, fit, GROUP, autoPick } from './team.js';
 import { view, outlook, influence, familiarity, GROUPS } from './control.js';
 import { LIVE } from './aces.js';
 import { MOMENTS, SLOTS, worth, penalty } from './moments.js';
+import { INCIDENTS, STAGES, AMBIENT, YD, hurt, ten, longShot, longOdds } from './incidents.js';
+import { has } from './traits.js';
 const SHOOT = { GK: 0, CB: 0.35, RB: 0.4, LB: 0.4, DM: 0.5, CM: 0.85, AM: 1.5, RW: 1.75, LW: 1.75, ST: 2.45 };
 const MAKE = { GK: 0.05, CB: 0.25, RB: 0.95, LB: 0.95, DM: 0.7, CM: 1.25, AM: 1.9, RW: 1.8, LW: 1.8, ST: 0.95 };
 const FOUL = { GK: 0.15, CB: 1.2, RB: 1.15, LB: 1.15, DM: 1.5, CM: 1.1, AM: 0.7, RW: 0.7, LW: 0.7, ST: 0.75 };
@@ -62,9 +64,13 @@ export class Match {
       this.infl = { plan: 0, people: 0, words: 0, prep: 0, calls: 0 };
       this.calls = [];
       this.react = 0;
-      this.slots = SLOTS.map(([a, b, k]) => [a + mg.r.int(b - a + 1), k]);
+      // mg.life: incidents, long shots and traits. Matches begun before they existed are replayed without them.
+      this.slots = (mg.life ? STAGES : SLOTS).map(([a, b, k]) => [a + mg.r.int(b - a + 1), k]);
+      this.used = [];
       this.last = '';
     }
+    // a crowd favourite in the starting team lifts the home side
+    if (mg?.life && this.s[0].on.some((o) => o.p && has(o.p, 'fans'))) this.s[0].adj = (this.s[0].adj || 0) + 0.3;
     this.recalc();
     this.str0 = this.str;
     this.seg = [this.mark()];
@@ -137,9 +143,10 @@ export class Match {
     this.str = V.map((v) => v.str);
     this.out = outlook(V[0], V[1], true, h.form || 0, a.form || 0);
     const cut = 0.87;
+    const own = (k) => cut * (this.mg.life && k === i ? 0.905 : 1);
     this.lam = [
-      (this.out.x * cut * ten(h)) / Math.pow(0.84, a.red),
-      (this.out.y * cut * ten(a)) / Math.pow(0.84, h.red),
+      (this.out.x * own(0) * ten(h)) / Math.pow(0.84, a.red),
+      (this.out.y * own(1) * ten(a)) / Math.pow(0.84, h.red),
     ];
     this.now = influence(V[i], V[1 - i], i === 0, this.s[i].form || 0, this.s[1 - i].form || 0);
     const t = (s) => (s.tac.press - 1) * 2.2 - (s.tac.tempo - 1) * 2.4 + (s.tac.line - 1) * 1.6 - (s.tac.build - 1) * 4;
@@ -167,9 +174,11 @@ export class Match {
     const i = m.i;
     for (const k of kinds) {
       if (k === this.last) continue;
-      const d = MOMENTS[k](this, i, m.r);
+      if (m.life && this.used.includes(k)) continue;
+      const d = (MOMENTS[k] || INCIDENTS[k])(this, i, m.r);
       if (!d) continue;
       this.last = k;
+      this.used.push(k);
       d.kind = k;
       if (d.ai) {
         Object.assign(this.s[1 - i].tac, d.ai);
@@ -181,6 +190,12 @@ export class Match {
       return true;
     }
     return false;
+  }
+  /** Kinds not met in recent matches come first. The state of the match late on beats everything. */
+  fresh(l) {
+    const seen = this.mg.seen || [];
+    const w = (k) => (k === 'ahead' || k === 'behind' ? -99 : k === 'gkup' ? -99 : seen.filter((x) => x === k).length);
+    return l.slice().sort((a, b) => w(a) - w(b));
   }
   /** A pause to take stock: the most useful question about how the match is going. */
   brief(late) {
@@ -212,7 +227,8 @@ export class Match {
     const i = m.i;
     const n0 = this.ev.length;
     const au = k === 'auto';
-    if (au) k = m.r() < 0.15 ? q.best : m.r.int(q.opts.length);
+    if (au && ['hurt', 'ten'].includes(q.kind)) k = q.best;
+    else if (au) k = m.r() < 0.15 ? q.best : m.r.int(q.opts.length);
     const o = q.opts[k];
     if (!o) return false;
     this.pend = null;
@@ -246,6 +262,7 @@ export class Match {
       this.recalc();
     }
     if (e.sub) this.sub(i, e.sub[0], e.sub[1]);
+    e.run?.(this, i);
     if (e.role) this.setRole(i, e.role[0], e.role[1]);
     if (e.push && m.r() < 0.22) {
       const z = this.s[i].on.find((x) => x.p.id === e.push);
@@ -397,7 +414,9 @@ export class Match {
             : 1.3
           : kind === 'stuckin'
             ? 1
-            : 0.35;
+            : kind === 'long'
+              ? 0
+              : 0.35;
     if (kind === 'stuckin') s.cardMul = 1.8;
     if (kind === 'calm') s.cardMul = 0.35;
     s.boost = v;
@@ -556,6 +575,9 @@ export class Match {
     o.p = p;
     o.e = p.fit ?? 100;
     o.from = this.min;
+    if (this.mg?.life && has(p, 'sub') && this.min > 45) {
+      this.mods.push({ i, f: 0.12, a: 0, end: this.min + 20, t: `${p.n} comes on with a point to prove` });
+    }
     this.recalc();
     return true;
   }
@@ -590,13 +612,46 @@ export class Match {
     }
     if (best) this.sub(i, best[0].p.id, best[1].id);
   }
+  /** Stop the match for something that has just happened to the manager's team. */
+  halt(q) {
+    this.pend = { mom: q };
+    this.add({ t: 'mom', s: q.side, k: q.kind, ti: q.title, w: q.say, p: q.p });
+  }
+  /** The manager is watching, so what happens next is up to them. */
+  asks(i) {
+    return this.mg?.life && i === this.mg.i && this.ask !== null && !this.pend;
+  }
+  /** A try from 28 to 40 yards. */
+  long(i) {
+    const r = this.mg.r;
+    const s = this.s[i];
+    const roles = i === this.mg.i ? s.roles || {} : {};
+    const o = r.pick(
+      s.on.filter((z) => z.slot !== 'GK'),
+      (z) =>
+        SHOOT[z.slot === 'ST' ? 'AM' : z.slot] *
+        Math.pow(longShot(z.p) / 70, 5) *
+        (has(z.p, 'long') ? 3 : 1) *
+        (roles[z.p.id] === 'shoot' ? 4 : 1),
+    );
+    if (!o) return;
+    const yd = 28 + r() * r() * 12;
+    const x = longOdds(o.p, yd);
+    const goal = r() < x;
+    this.at = { x: 32 + r() * 36, y: yd * YD, b: 'r', ax: null, ay: null, k: 'long' };
+    this.settle(i, o, null, x, false, goal, goal || r() < 0.4);
+    this.at = null;
+  }
   injury(i) {
     const s = this.s[i];
     const r = this.r;
     const o = r.pick(s.on, (x) => (x.p.inj + 10) * (1.6 - x.e / 125));
     if (!o) return;
     const q = r();
-    const n = q < 0.52 ? 1 + r.int(2) : q < 0.82 ? 3 + r.int(3) : q < 0.95 ? 6 + r.int(7) : 13 + r.int(13);
+    let n = q < 0.52 ? 1 + r.int(2) : q < 0.82 ? 3 + r.int(3) : q < 0.95 ? 6 + r.int(7) : 13 + r.int(13);
+    if (this.mg?.life && this.mg.r() < 0.55) n = this.mg.r() < 0.6 ? 0 : 1;
+    if (this.asks(i)) return this.halt(hurt(this, i, o, n, this.mg.r));
+    if (!n) return void this.add({ t: 'fine', s: i, p: o.p.id });
     s.log.get(o.p.id).inj = n;
     this.add({ t: 'inj', s: i, p: o.p.id, n });
     let b = null;
@@ -662,6 +717,11 @@ export class Match {
       this.add({ t: 'pen', s: i, p: o.p.id });
       return;
     }
+    if (goal && !pen && this.mg?.life && this.mg.r() < 0.05) {
+      // celebrated, checked, and taken away again
+      this.add({ t: 'var', s: i, p: o.p.id, k: ['offside', 'foul', 'hand'][this.mg.r.int(3)] });
+      return;
+    }
     if (goal && !pen && r() < 0.03) {
       const w = r.pick(d.on, (z) => (GROUP[z.slot] === 'DEF' ? 3 : 0.3));
       this.score[i]++;
@@ -704,6 +764,10 @@ export class Match {
         k: pen ? 'pen' : null,
         l,
       });
+      if (this.mg?.life && d.on.some((z) => has(z.p, 'lead'))) {
+        this.mods.push({ i: 1 - i, f: 0, a: -0.12, end: this.min + 10, t: 'Your leader calms everyone down' });
+        this.recalc();
+      }
     } else {
       if (on) {
         s.sot++;
@@ -722,6 +786,13 @@ export class Match {
       });
     }
   }
+  /** Long-range tries a match: about one and a half, and many more when you ask for them. */
+  longRate(i) {
+    const s = this.s[i];
+    const mine = i === this.mg.i;
+    const asked = mine && (this.longs > this.min || s.boostK === 'long');
+    return 1.5 * (asked ? 6 : 1) * (mine && Object.values(s.roles || {}).includes('shoot') ? 1.7 : 1);
+  }
   rate(i) {
     return 12.6 * Math.pow(this.lam[i] / 1.4, 0.6);
   }
@@ -729,7 +800,10 @@ export class Match {
     const r = this.r;
     const s = this.s[i];
     const straight = r() < 0.018;
-    const o = r.pick(s.on, (z) => FOUL[z.slot] * (s.log.get(z.p.id).y ? 0.33 : 1));
+    const o = r.pick(
+      s.on,
+      (z) => FOUL[z.slot] * (s.log.get(z.p.id).y ? 0.33 : 1) * (this.mg?.life && has(z.p, 'tough') ? 1.5 : 1),
+    );
     if (!o) return;
     const l = s.log.get(o.p.id);
     if (!straight) {
@@ -744,6 +818,7 @@ export class Match {
       this.add({ t: 'red', s: i, p: o.p.id, k: straight ? 'straight' : 'second' });
       this.fixGK(i);
       this.recalc();
+      if (this.asks(i)) this.halt(ten(this, i));
     } else this.add({ t: 'yel', s: i, p: o.p.id });
   }
   step() {
@@ -795,7 +870,8 @@ export class Match {
       ) {
         this.book(i);
       }
-      if (r() < 0.125 * norm * (1 + 0.12 * (s.tac.press - 1))) this.injury(i);
+      if (r() < (this.mg?.life ? 0.4 : 0.125) * norm * (1 + 0.12 * (s.tac.press - 1))) this.injury(i);
+      if (this.mg?.life && this.mg.r() < this.longRate(i) * norm) this.long(i);
       if (r() < 10.5 * norm) s.fouls++;
       const drain = 0.3 * (1 + 0.16 * (s.tac.press - 1) + 0.06 * (s.tac.tempo - 1) + 0.03 * s.tac.ment);
       const mine = this.mg?.i === i;
@@ -808,7 +884,8 @@ export class Match {
               (mine
                 ? (this.mg.tire || 1) * ({ easy: 0.55, forward: 1.15, free: 1.08, mark: 1.12 }[s.roles?.[o.p.id]] || 1)
                 : 1) *
-              (this.mg ? 1.12 + 0.1 * (s.tac.press - 1) : 1);
+              (this.mg ? 1.12 + 0.1 * (s.tac.press - 1) : 1) *
+              (this.mg?.life && has(o.p, 'iron') ? 0.72 : 1);
       }
       if (s.autoSubs !== false && m >= 56 && m <= 88 && r() < 0.125) this.autoSub(i);
       if (s.ai && (m === 62 || m === 76)) {
@@ -837,16 +914,22 @@ export class Match {
       ).toFixed(2),
     );
     if (m % (this.mg ? 5 : 12) === 0) this.recalc();
-    if (this.mg && !this.pend && m !== 46 && m < this.end - 2) {
+    if (this.mg && !this.pend && m !== 46 && m < this.end - (this.mg.life ? 0 : 2)) {
       const q = this.slots.find((z) => z[0] === m);
       if (q) {
         const k = q[1]
           .map((z) => [this.mg.r(), z])
           .sort((a, b) => a[0] - b[0])
           .map((z) => z[1]);
-        this.decide(q[1].includes('ahead') || (q[1].includes('react') && m < 60) || q[1][0] === 'tired' ? q[1] : k);
+        if (this.mg.life) this.decide(this.fresh(k));
+        else {
+          this.decide(q[1].includes('ahead') || (q[1].includes('react') && m < 60) || q[1][0] === 'tired' ? q[1] : k);
+        }
         if (this.pend && this.ask === null) this.choose('auto');
       }
+    }
+    if (this.mg?.life && m % 9 === 4 && m > 5 && !this.pend && this.mg.r() < 0.42) {
+      this.add({ t: 'amb', k: this.mg.r.int(AMBIENT.length) });
     }
     if (this.pend) this.late = m >= this.end;
     else if (m >= this.end) {

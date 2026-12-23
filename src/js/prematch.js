@@ -2,6 +2,7 @@
 import { A, act, esc, ovr, cb, cname, date, vsBar, ticks, formPills, pbtn, pface, ic } from './ui.js';
 import { isBig, bigName } from './chapters.js';
 import { YOU, squadOf, lineup, buildMatch, table, unavailable, ord } from './season.js';
+import { trait, traitName } from './traits.js';
 import { scout } from './review.js';
 import { strength, xiList } from './team.js';
 import { editor, setCtx } from './editor.js';
@@ -78,7 +79,7 @@ export function preMatch() {
     ${adviceBox(sc.adv, me.tac, sc.tips)}</div>
     <div class="stack"><div class="card"><h3>Your plan</h3>${planBox(me, sc.adv)}</div>
     <div class="card"><h3>Your chances</h3><div class="cmp" style="margin-top:0"><b class="num">${pc(sc.odds[0])}%</b><span>win · draw ${pc(sc.odds[1])}% · lose</span><b class="num">${pc(sc.odds[2])}%</b><span class="br"><i class="me" style="flex:${sc.odds[0]}"></i><i style="flex:${sc.odds[1]};opacity:.45"></i><i style="flex:${sc.odds[2]}"></i></span></div>${worthBox(sc.a, sc.b, !s, sc.q)}<div style="margin-top:14px">${famBox(G, me, M.mg.now)}</div></div></div></div>
-  <div class="grid g3"><div class="card"><h3>Last training session</h3>${prepBox(G)}</div><div class="card"><h3>Players to watch</h3><ul class="li">${star.map((p) => `<li class="row">${pface(p)}<span class="grow">${pbtn(p)}<br><span class="sm muted">${p.pos[0]}, ${p.pos[0] === 'GK' ? `${p.s.cs} clean sheet${p.s.cs === 1 ? '' : 's'}` : `${p.s.g} goal${p.s.g === 1 ? '' : 's'}, ${p.s.a} assist${p.s.a === 1 ? '' : 's'}`}</span></span>${ovr(p.ovr)}</li>`).join('')}</ul>${out.length ? `<p class="sm muted" style="margin-top:10px">Missing: ${out.map((p) => esc(p.n)).join(', ')}.</p>` : ''}</div>${last ? `<div class="card"><h3>From your last match</h3>${ticks(last.rev.next, null)}</div>` : ''}</div>${prevMeet ? `<p class="sm muted">Earlier this season: ${esc(cname(prevMeet.h))} ${prevMeet.sc.join('–')} ${esc(cname(prevMeet.a))}.</p>` : ''}`
+  <div class="grid g3"><div class="card"><h3>Last training session</h3>${prepBox(G)}</div><div class="card"><h3>Players to watch</h3><ul class="li">${star.map((p) => `<li class="row">${pface(p)}<span class="grow">${pbtn(p)}<br><span class="sm muted">${p.pos[0]}, ${p.pos[0] === 'GK' ? `${p.s.cs} clean sheet${p.s.cs === 1 ? '' : 's'}` : `${p.s.g} goal${p.s.g === 1 ? '' : 's'}, ${p.s.a} assist${p.s.a === 1 ? '' : 's'}`}</span>${trait(p) ? `<br><span class="trait">${traitName(p)}</span>` : ''}</span>${ovr(p.ovr)}</li>`).join('')}</ul>${out.length ? `<p class="sm muted" style="margin-top:10px">Missing: ${out.map((p) => esc(p.n)).join(', ')}.</p>` : ''}</div>${last ? `<div class="card"><h3>From your last match</h3>${ticks(last.rev.next, null)}</div>` : ''}</div>${prevMeet ? `<p class="sm muted">Earlier this season: ${esc(cname(prevMeet.h))} ${prevMeet.sc.join('–')} ${esc(cname(prevMeet.a))}.</p>` : ''}`
   }
   <div class="bar"><button class="btn" ${act('tab', 'hub')}>Back</button><span class="row"><button class="btn" ${act('kick', 'quick')}>Quick match</button><button class="btn p" ${act('kick')}>Kick off</button></span></div></div>`;
 }

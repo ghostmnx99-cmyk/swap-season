@@ -30,6 +30,7 @@ import { PLANS, ROLES, outlook } from './control.js';
 import { play, soundOn, setSound } from './sound.js';
 import { myFx, side, N, xiBad } from './matchday.js';
 import { sceneLive } from './clips.js';
+import { trait, traitName } from './traits.js';
 import { SHOUT, say } from './commentary.js';
 import { cmp, review } from './report.js';
 import { LIVE } from './aces.js';
@@ -55,7 +56,7 @@ export function startLive(resume, quick = false) {
   const L = (A.live = { f, M, s, others, paused: true, speed: A.pref('speed') || 'normal', tab: 'feed', stage: 'pre' });
   L.quick = resume ? !!G.live.quick : quick;
   if (!resume) {
-    G.live = { i: f.i, acts: [], min: 0, auto: true, askAt: 0, mg: 2, quick };
+    G.live = { i: f.i, acts: [], min: 0, auto: true, askAt: 0, mg: 3, quick };
     M.ask = s;
     A.save();
   } else {
@@ -151,7 +152,10 @@ function handle(ev) {
     ? goals.slice()
     : top &&
         !goalsOnly() &&
-        (top.k === 'pen' || top.l.o === 'post' || top.x >= { slow: 0.07, normal: 0.12, fast: 0.22 }[L.speed])
+        (top.k === 'pen' ||
+          top.l.o === 'post' ||
+          top.x >= { slow: 0.07, normal: 0.12, fast: 0.22 }[L.speed] ||
+          (top.l.k === 'long' && L.speed !== 'fast' && top.l.o === 'save'))
       ? [top]
       : [];
   if (!q.length || !L.st) return after(ev);
@@ -194,6 +198,8 @@ function after(ev, hold = 0) {
     L.paused = true;
     L.stop = HT;
     L.tab = 'plan';
+  } else if (L.M.mg?.life) {
+    // injuries and red cards have already asked for a decision
   } else if (mine.some((e) => e.t === 'red')) {
     L.paused = true;
     L.stop = 'You are down to ten men. Do you want to change anything?';
@@ -373,8 +379,9 @@ on({
     A.pref('speed', v);
     render();
   },
-  ltab: (v) => {
+  ltab: (v, el) => {
     const L = A.live;
+    if (el.dataset.k && L.tab === v && !L.paused) v = 'feed';
     if (v === 'plan') {
       const was = !L.paused;
       if (flush(true)) return;
@@ -383,6 +390,10 @@ on({
     }
     L.tab = v;
     render();
+    // from the dock, bring the panel to the player
+    if (el.dataset.k && innerWidth < 900 && v !== 'feed') {
+      $('#lv-tabs').scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }
   },
   sound: () => {
     setSound(!soundOn());
@@ -436,9 +447,11 @@ on({
   shout: (v) => {
     if (record('shout', v) === false) return;
     const L = A.live;
+    L.sh = false;
     const x = L.M.ev.at(-1).v;
     L.shoutSay = x < 0 ? 'Some of them did not like that.' : 'The players respond.';
     render();
+    toast(v === 'long' ? 'They will shoot from distance for the next ten minutes.' : L.shoutSay);
   },
   spot: (v) => {
     const L = A.live;
@@ -464,6 +477,18 @@ on({
       L.shown = M.sh.length - sh.length;
       show(sh, ev);
     } else after(ev);
+  },
+  shouts: () => {
+    A.live.sh = !A.live.sh;
+    render();
+  },
+  mopt: (_, el, e) => {
+    e.preventDefault();
+    A.live.opts = !A.live.opts;
+    render();
+  },
+  leave: () => {
+    if (!flush(true)) A.home();
   },
   aces: () => {
     const L = A.live;
@@ -663,11 +688,13 @@ const lvCls = (e, L) =>
     ? 'goal ' + (e.s === L.s ? '' : 'them')
     : e.t === 'mom'
       ? 'big'
-      : ['tac', 'aitac', 'sub', 'talk', 'shout', 'call', 'role'].includes(e.t)
-        ? 'muted'
-        : e.t === 'pen' || (e.l && e.x > 0.22)
-          ? 'big'
-          : '';
+      : e.t === 'amb'
+        ? 'amb'
+        : ['tac', 'aitac', 'sub', 'talk', 'shout', 'call', 'role', 'fine'].includes(e.t)
+          ? 'muted'
+          : ['pen', 'var', 'inj', 'red'].includes(e.t) || (e.l && (e.x > 0.22 || e.l.k === 'long'))
+            ? 'big'
+            : '';
 const feedLi = (e, L, fresh) =>
   `<li class="${lvCls(e, L)}${fresh ? ' new' : ''}"><span class="mn num">${mn(e.m)}</span><span>${say(e, L.M)}</span></li>`;
 /** Only new lines are added, so nothing already on screen is redrawn. */
@@ -729,6 +756,7 @@ const players = (L) => {
         l.y && 'booked',
         e < 62 && o.slot !== 'GK' && 'tired',
         r && ROLES[r][0].toLowerCase(),
+        !r && traitName(o.p).toLowerCase(),
       ]
         .filter(Boolean)
         .join(', ');
@@ -779,7 +807,7 @@ const liveWorth = (L) => {
   const b = V[1 - L.s];
   const home = L.s === 0;
   const q = outlook(a, b, home, L.M.s[L.s].form || 0, L.M.s[1 - L.s].form || 0);
-  return `<div class="card" style="margin-bottom:12px"><h3>Is it working?</h3>${worthBox(a, b, home, q, L.M.mg.see)}</div>`;
+  return `<div class="card" style="margin-bottom:14px"><h3>Is it working?</h3>${worthBox(a, b, home, q, L.M.mg.see)}</div>`;
 };
 const evDots = (M) => M.ev.filter((e) => e.t === 'goal').map((e) => ({ m: e.m, s: e.s, t: 'goal: ' + N(e.p) }));
 const panel = (L, k) => {
@@ -792,16 +820,18 @@ const panel = (L, k) => {
       : k === 'shots'
         ? `<div class="card"><h3>Shot map</h3>${shotsBox(L.f.i)}</div>`
         : k === 'stats'
-          ? `<div class="card"><h3>Match stats</h3>${stats(M, L.s)}</div>${M.mg ? `<div class="card"><h3>Your influence</h3>${inflBox(M.infl)}${M.calls.length ? `<h3 style="margin:18px 0 8px">Your decisions</h3>${callList(M.calls)}` : ''}</div>` : ''}${M.mo.length > 4 ? `<div class="card" style="margin-top:12px">${flow(M.mo, M.sh, Math.max(M.min, 10), L.s, [cname(L.f.h), cname(L.f.a)], evDots(M))}</div>` : ''}`
+          ? `<div class="card"><h3>Match stats</h3>${stats(M, L.s)}</div>${M.mg ? `<div class="card" style="margin-top:14px"><h3>Your influence</h3>${inflBox(M.infl)}${M.calls.length ? `<h3 style="margin:18px 0 8px">Your decisions</h3>${callList(M.calls)}` : ''}</div>` : ''}${M.mo.length > 4 ? `<div class="card" style="margin-top:12px">${flow(M.mo, M.sh, Math.max(M.min, 10), L.s, [cname(L.f.h), cname(L.f.a)], evDots(M))}</div>` : ''}`
           : k === 'players'
             ? `<div class="card">${players(L)}</div>`
             : `<div class="card"><h3>Other matches</h3>${league(L)}</div>`;
 };
 /** The aces you can still play in this match. */
-export const acesBtn = (L) => {
+export const acesBtn = (L, dock) => {
   const n = A.G.ch?.aces.length || 0;
   return n && !L.M.aced && L.M.mg
-    ? `<button class="btn sml ace" ${act('aces')}>${ic.star}Play an ace <span class="cnt">${n}</span></button>`
+    ? dock
+      ? `<button ${act('aces')}>${ic.star}Ace<span class="cnt">${n}</span></button>`
+      : `<button class="btn sml ace" ${act('aces')}>${ic.star}Play an ace <span class="cnt">${n}</span></button>`
     : '';
 };
 /** Who scored for each side. */
@@ -864,7 +894,7 @@ function parts(L) {
   const itools =
     pre || M.pend
       ? ''
-      : `<button class="btn sml" ${act('clips')} aria-pressed="${goalsOnly()}">${goalsOnly() ? 'Clips: goals only' : 'Clips: all good chances'}</button><button class="btn sml" ${act('toQuick')}>Switch to quick match</button>${L.clip ? `<button class="btn sml" ${act('rewatch')}>Watch ${esc(L.clipT)} again</button>` : ''}`;
+      : `<details class="mopt" ${L.opts ? 'open' : ''}><summary ${act('mopt')}>More options</summary><div><button class="btn sml" ${act('clips')} aria-pressed="${goalsOnly()}">${goalsOnly() ? 'Clips: goals only' : 'Clips: all good chances'}</button><button class="btn sml" ${act('toQuick')}>Switch to quick match</button>${L.clip ? `<button class="btn sml" ${act('rewatch')}>Watch ${esc(L.clipT)} again</button>` : ''}${A.G.temp ? '' : `<button class="btn sml" ${act('leave')}>Save and leave</button>`}</div></details>`;
   return {
     idle: story(L, pre),
     dec: mom ? decision(L) : '',
@@ -874,12 +904,12 @@ function parts(L) {
     clock: pre ? 'Ready' : M.min === 46 && L.paused ? 'HT' : mn(M.min),
     pct: Math.min(100, (M.min / M.end) * 100),
     ctl: mom
-      ? '<p class="b">The match is stopped while you decide.</p>'
+      ? '<p class="muted">The match is stopped while you decide.</p>'
       : M.pend && (L.frozen || L.cel)
         ? `<button class="btn" ${act('skip')}>Skip clip</button><p class="sm muted">Your decision comes next</p>`
         : M.pend
           ? '<p class="b" style="padding:10px 0">Waiting for your penalty decision</p>'
-          : `<button class="btn p" ${act('play')} >${pre ? 'Start match' : L.paused ? 'Resume' : 'Pause'}</button>${L.st?.c ? `<button class="btn" ${act('skip')}>Skip clip</button>` : `<button class="btn" ${act('highlight')}>Next chance</button>`}${M.min < 45 ? `<button class="btn" ${act('toHt')}>Half-time</button>` : `<button class="btn" ${act('toFt')}>Full time</button>`}${seg(
+          : `${L.st?.c ? `<button class="btn" ${act('skip')}>Skip clip</button>` : `<button class="btn" ${act('highlight')}>Next chance</button>`}${M.min < 45 ? `<button class="btn" ${act('toHt')}>Half-time</button>` : `<button class="btn" ${act('toFt')}>Full time</button>`}${seg(
               'speed',
               [
                 ['slow', 'Slow'],
@@ -889,12 +919,16 @@ function parts(L) {
               L.speed,
               'Match speed',
             )}<button class="btn snd" ${act('sound')} aria-pressed="${soundOn()}" aria-label="Sound" title="Sound ${soundOn() ? 'on' : 'off'}">${soundOn() ? ic.snd : ic.mute}</button>`,
+    dock: M.pend
+      ? ''
+      : `<button class="p" ${act('play')}>${L.paused ? ic.go : ic.hold}${pre ? 'Start match' : L.paused ? 'Resume' : 'Pause'}</button><button ${act('ltab', 'players')} data-k="d" aria-pressed="${tab === 'players'}">${ic.sub}Subs<span class="cnt q">${5 - me.subs}</span></button><button ${act('ltab', 'plan')} data-k="d" aria-pressed="${tab === 'plan'}">${ic.tac}Tactics</button>${pre ? '' : `<button ${act('shouts')} aria-expanded="${!!L.sh}" aria-pressed="${!!L.sh}">${ic.horn}${cool ? `Shout in ${cool}'` : 'Shout'}</button>${acesBtn(L, 1)}`}`,
     sh:
-      pre || M.pend
+      pre || M.pend || !L.sh
         ? ''
-        : `${acesBtn(L)}<span class="sm muted">${cool ? `${L.shoutSay || ''} Shout again in ${cool} min` : 'Shout from the touchline'}</span><div>${Object.entries(
+        : `<span class="sm muted">${cool ? `${L.shoutSay || ''} They need ${cool} more minute${cool > 1 ? 's' : ''} before you shout again.` : 'What do you shout from the touchline?'}</span><div>${Object.entries(
             SHOUT,
           )
+            .filter(([k]) => k !== 'long' || M.mg?.life)
             .map(
               ([k, t]) =>
                 `<button class="btn sml" ${act('shout', k)} ${cool || (M.min === 46 && L.paused) ? 'disabled' : ''}>${t}</button>`,
@@ -947,9 +981,9 @@ function story(L, pre) {
       .filter((o) => o.slot !== 'GK')
       .sort((x, y) => y.p.ovr - x.p.ovr)
       .slice(0, 3);
-    return `<div class="sty pre"><p class="lead">Watch these three</p><div class="trio">${op.map((o) => `<div>${pface(o.p, 'face xl')}<b>${esc(o.p.n)}</b><small>${o.slot}, rated ${o.p.ovr}</small></div>`).join('')}</div></div>`;
+    return `<div class="sty pre"><p class="lead">Watch these three</p><div class="trio">${op.map((o) => `<div>${pface(o.p, 'face xl')}<b>${esc(o.p.n)}</b><small>${o.slot}, rated ${o.p.ovr}</small>${trait(o.p) ? `<small>${traitName(o.p)}</small>` : ''}</div>`).join('')}</div></div>`;
   }
-  const e = M.ev.filter((x) => !['tac', 'role', 'call'].includes(x.t)).at(-1);
+  const e = M.ev.filter((x) => !['tac', 'role', 'call', 'shout'].includes(x.t)).at(-1);
   const pl = e?.p && G.players[e.p];
   return `<div class="sty"><div class="now">${pl ? pface(pl, 'face xl') : e?.s != null ? cb(e.s ? L.f.a : L.f.h, 'bdg l') : ''}<p>${e ? `<b class="num">${mn(e.m)}</b> ${say(e, M)}` : 'Kick-off.'}</p></div>
   ${onTop(L)}</div>`;
@@ -958,7 +992,9 @@ export function liveView() {
   const L = A.live;
   if (L.stage === 'end') return review(L.f, true);
   if (L.quick) return quickView(L);
-  return `<div class="nobar live grid"><div class="slab">${vsBar(L.f.h, L.f.a, '<span id="lv-mid"></span><small id="lv-clk"></small>')}<div class="clock"><i id="lv-pct"></i></div><div id="lv-sc"></div><div class="pz" id="lv-pz"><canvas id="lv-cv" role="img" aria-label="Close-up clip of the latest chance"></canvas><div class="idle"><div id="lv-idle"></div></div><div id="lv-ban" class="ban off" role="status"></div></div><div id="lv-tk"></div><div class="ctl" id="lv-ctl"></div><div class="shout" id="lv-sh"></div><div class="more" id="lv-more"></div></div><div><div id="lv-note" class="stack"></div><div class="tabs" id="lv-tabs"></div><div id="lv-pan"></div></div><div id="lv-dec"></div></div>`;
+  return `<div class="nobar live"><div class="slab board">${vsBar(L.f.h, L.f.a, '<span id="lv-mid"></span><small id="lv-clk"></small>')}<div id="lv-sc"></div><div class="clock"><i id="lv-pct"></i></div></div>
+  <div class="lvg"><div class="lcol"><div class="slab stage"><div class="pz" id="lv-pz"><canvas id="lv-cv" role="img" aria-label="Close-up clip of the latest chance"></canvas><div class="idle"><div id="lv-idle"></div></div><div id="lv-ban" class="ban off" role="status"></div></div><div id="lv-tk"></div><div class="ctl" id="lv-ctl"></div><div id="lv-more"></div></div><div class="dock"><div class="shout" id="lv-sh"></div><div class="dkr" id="lv-dock"></div></div></div>
+  <div class="rcol"><div id="lv-note" class="stack"></div><div class="tabs" id="lv-tabs"></div><div id="lv-pan"></div></div></div><div id="lv-dec"></div></div>`;
 }
 export function slot(id, html) {
   const e = $('#' + id);
@@ -996,6 +1032,8 @@ export function liveUpdate() {
   const pan = $('#lv-pan');
   if (!z) {
     slot('lv-sh', p.sh);
+    slot('lv-dock', p.dock);
+    $('.dock').hidden = !p.dock;
     slot('lv-note', p.note);
     slot('lv-mid', p.live.mid);
     slot('lv-sc', p.live.sc);

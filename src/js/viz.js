@@ -142,7 +142,7 @@ export function momentum(mo, s, evs, names) {
   const h = 96;
   const bw = w / n;
   const m = h / 2;
-  return `<svg class="chart" viewBox="0 0 ${w} ${h + 16}" role="img" aria-label="Momentum by minute. ${esc(names[0])} above the line, ${esc(names[1])} below."><path d="M0 ${m}H${w}" stroke="var(--ink3)" stroke-width=".7"/><path d="M${bw * 45} 0V${h}" stroke="var(--line)"/>${mo.map((v, i) => `<rect x="${(i * bw + 0.4).toFixed(1)}" width="${(bw - 0.8).toFixed(1)}" y="${(v > 0 ? m - v * 42 : m).toFixed(1)}" height="${Math.max(0.8, Math.abs(v) * 42).toFixed(1)}" rx=".8" fill="${v > 0 === (s !== 1) ? 'var(--you2)' : 'var(--opp)'}" data-tip="${mn(i + 1)} ${esc(v > 0 ? names[0] : names[1])} on top"/>`).join('')}${evs.map((e) => `<g data-tip="${esc(`${mn(e.m)} ${e.t}`)}"><circle cx="${(Math.min(e.m, n) - 0.5) * bw}" cy="${e.s ? h - 6 : 6}" r="5" fill="var(--card)" stroke="var(--ink)" stroke-width="1.500"/><circle cx="${(Math.min(e.m, n) - 0.5) * bw}" cy="${e.s ? h - 6 : 6}" r="1.800" fill="var(--ink)"/></g>`).join('')}${[
+  return `<svg class="chart" viewBox="0 0 ${w} ${h + 16}" role="img" aria-label="Momentum by minute. ${esc(names[0])} above the line, ${esc(names[1])} below."><path d="M0 ${m}H${w}" stroke="var(--ink3)" stroke-width=".7"/><path d="M${bw * 45} 0V${h}" stroke="var(--line)"/>${mo.map((v, i) => `<rect x="${(i * bw + 0.4).toFixed(1)}" width="${(bw - 0.8).toFixed(1)}" y="${(v > 0 ? m - v * 42 : m).toFixed(1)}" height="${Math.max(0.8, Math.abs(v) * 42).toFixed(1)}" rx=".8" fill="${v > 0 === (s !== 1) ? 'var(--club)' : 'var(--opp)'}" data-tip="${mn(i + 1)} ${esc(v > 0 ? names[0] : names[1])} on top"/>`).join('')}${evs.map((e) => `<g data-tip="${esc(`${mn(e.m)} ${e.t}`)}"><circle cx="${(Math.min(e.m, n) - 0.5) * bw}" cy="${e.s ? h - 6 : 6}" r="5" fill="var(--card)" stroke="var(--ink)" stroke-width="1.500"/><circle cx="${(Math.min(e.m, n) - 0.5) * bw}" cy="${e.s ? h - 6 : 6}" r="1.800" fill="var(--ink)"/></g>`).join('')}${[
     [1, "1'"],
     [45, 'Half-time'],
     [90, "90'"],
@@ -176,7 +176,7 @@ export function xgRace(sh, end, s, names) {
     }
     return { v, h: `<path d="${d}H${X(end)}" fill="none" stroke="${col(i)}" stroke-width="2"/>${g.join('')}` };
   };
-  const col = (i) => (i === (s === 1 ? 1 : 0) ? 'var(--you2)' : 'var(--opp)');
+  const col = (i) => (i === (s === 1 ? 1 : 0) ? 'var(--club)' : 'var(--opp)');
   const a = line(0);
   const b = line(1);
   const close = Math.abs(Y(a.v) - Y(b.v)) < 14;
@@ -197,6 +197,6 @@ export function xgRace(sh, end, s, names) {
 export function flow(mo, sh, end, s, names, evs) {
   if (!mo?.length) return '';
   const y = s === 1 ? 1 : 0;
-  const key = `<div class="key"><span><i style="background:var(--you2)"></i>${esc(names[y])}</span><span><i style="background:var(--opp)"></i>${esc(names[1 - y])}</span></div>`;
+  const key = `<div class="key"><span><i style="background:var(--club)"></i>${esc(names[y])}</span><span><i style="background:var(--opp)"></i>${esc(names[1 - y])}</span></div>`;
   return `<h3>Momentum</h3>${key}${momentum(mo, s, evs, names)}<h3 style="margin-top:18px">Expected goals over time</h3>${xgRace(sh, end, s, names)}`;
 }

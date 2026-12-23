@@ -6,6 +6,7 @@ import { bigName, isBig } from './chapters.js';
 import { board, fans, mor, GOALS } from './career.js';
 import { mailItem, mood, moral } from './careerview.js';
 import { chapterCard, offerCard } from './chapterview.js';
+import { arcCard } from './arcview.js';
 import { posChart } from './hub.js';
 import { myFx, xiBad } from './matchday.js';
 
@@ -185,7 +186,7 @@ export function simView() {
   return `<div class="stack simv"><div class="hd"><h1>${any ? `Matchday${any > 1 ? 's' : ''} ${d.list[0].r}${any > 1 ? ` to ${d.list.at(-1).r}` : ''}` : 'Simulate ahead'}</h1><button class="btn" ${act('tab', G.over ? 'end' : 'hub')} ${S.running ? 'disabled' : ''}>Back to your season</button></div>
   ${any ? over : `<p>Your assistant takes the team. You see every result, and he stops when he needs you.</p>`}
   ${S.running ? '' : needs(G, S)}${go}
-  <div class="grid g2"><div class="stack">${any ? `<div class="card"><div class="hd"><h3>Results</h3>${formPills(me.form)}</div><ol class="sres">${d.list.slice().reverse().map(row).join('')}</ol></div>` : ''}${next ? `<p class="sm muted">Next: ${esc(cname(other(next)))} ${next.h === YOU ? 'at home' : 'away'}, ${date(next.d)}.</p>` : ''}${S.running ? '' : orders}</div><div class="stack">${chapterCard(G)}${any ? state : ''}${any ? posChart(G) : ''}</div></div></div>`;
+  <div class="grid g2"><div class="stack">${any ? `<div class="card"><div class="hd"><h3>Results</h3>${formPills(me.form)}</div><ol class="sres">${d.list.slice().reverse().map(row).join('')}</ol></div>` : ''}${next ? `<p class="sm muted">Next: ${esc(cname(other(next)))} ${next.h === YOU ? 'at home' : 'away'}, ${date(next.d)}.</p>` : ''}${S.running ? '' : orders}</div><div class="stack">${S.running ? '' : arcCard(G)}${chapterCard(G)}${any ? state : ''}${any ? posChart(G) : ''}</div></div></div>`;
 }
 on({
   simOpen: () => {

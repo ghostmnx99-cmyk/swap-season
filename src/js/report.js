@@ -4,6 +4,7 @@ import { YOU } from './season.js';
 import { shotsBox, flow } from './viz.js';
 import { mgReview } from './dugout.js';
 import { N } from './matchday.js';
+import { pressCard } from './arcview.js';
 import { missionResult } from './rescueview.js';
 
 export const cmp = (l, a, b, s, f = (x) => x) =>
@@ -75,7 +76,7 @@ export function review(f, end) {
   const v = f.rev;
   const i = f.h === YOU ? 0 : 1;
   const w = `${v.res === 'W' ? 'Won' : v.res === 'D' ? 'Drew' : 'Lost'} ${f.sc[i]}–${f.sc[1 - i]}`;
-  return `<div class="stack nobar"><h1>${w}</h1>${end && A.G.temp ? missionResult(f) : ''}${revBox(v)}${mgReview(f)}${report(f)}${end && !A.G.temp ? `<div class="bar"><span></span><button class="btn p" ${act('nextRound')}>Continue</button></div>` : ''}</div>`;
+  return `<div class="stack nobar"><h1>${w}</h1>${end && A.G.temp ? missionResult(f) : ''}${end ? pressCard(A.G, f) : ''}${revBox(v)}${mgReview(f)}${report(f)}${end && !A.G.temp ? `<div class="bar"><span></span><button class="btn p" ${act('nextRound')}>Continue</button></div>` : ''}</div>`;
 }
 on({
   report: (i) => {

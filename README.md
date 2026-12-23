@@ -24,6 +24,8 @@ Read the rules at the top of `src/js/store.js`. In short: never rename the stora
 | ---------------------------------- | ----------------------------------------------------------------------- |
 | `season`, `newseason`              | the league, table, transfers, and moving on to the next year            |
 | `match`, `moments`, `aces`         | the match engine, touchline decisions, and one-off aces                 |
+| `incidents`, `traits`              | injuries, long shots and other surprises; what makes players different  |
+| `arcs`                             | storylines, the press and the newspaper's back page                     |
 | `team`, `control`                  | formations and strength; what each plan, instruction and habit is worth |
 | `career`, `events`, `achievements` | board, morale, training, inbox messages, achievements                   |
 | `chapters`                         | the season in eight short chapters, each with a target and a reward     |
@@ -37,7 +39,7 @@ Read the rules at the top of `src/js/store.js`. In short: never rename the stora
 | File                                                                                                  | What it shows                                                |
 | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
 | `app`, `home`, `setup`, `ui`                                                                          | start-up and navigation, start page, new game, shared pieces |
-| `hub`, `league`, `market`, `careerview`, `chapterview`, `whatview`, `endview`                         | season pages                                                 |
+| `hub`, `league`, `market`, `careerview`, `chapterview`, `arcview`, `whatview`, `endview`              | season pages                                                 |
 | `prematch`, `matchview`, `quickview`, `matchday`, `commentary`, `clips`, `report`, `dugout`, `editor` | match pages                                                  |
 | `simview`, `rescueview`                                                                               | simulating ahead, rescue missions                            |
 | `highlight`, `looks`, `viz`, `badge`, `demo`, `sound`                                                 | goal clips, player drawings, charts, club shapes, sounds     |

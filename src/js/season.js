@@ -449,6 +449,9 @@ function control(G, f, i) {
   const pr = mg.prep;
   return {
     i,
+    // a match saved half-way through by an older version finishes under the rules it started with
+    life: !(G.live?.i === f.i && G.live.mg < 3),
+    seen: mg.seen || [],
     r: rng(hash(G.seed, 'mgr', f.i)),
     fam: mg.fam,
     now: pr === 'drill' ? 12 : 0,
@@ -556,6 +559,7 @@ function after(G, f, M) {
   mg.xp += f.mg.xp;
   mg.tot = +(mg.tot + tot).toFixed(2);
   mg.n++;
+  mg.seen = [...(mg.seen || []), ...M.used].slice(-20);
   const first = M.seg[0].tac[i];
   learn(mg, first.formation, first, (mg.prep === 'drill' ? 11 : 7) * (mg.perks.includes('teacher') ? 2 : 1));
   mg.hab.push(planKey(first));

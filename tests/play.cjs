@@ -325,7 +325,7 @@ const V = {
       await c('[data-act=again][data-v=same]');
       await has('Prepare for the match');
     }
-    await c('[data-act=theme]');
+    await c('[data-act=theme]:visible');
     await shot('theme');
     await p.locator('[data-act=menu]:visible').click();
     await c('dialog [data-act=data]');

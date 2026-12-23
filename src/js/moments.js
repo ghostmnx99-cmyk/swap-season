@@ -2,6 +2,7 @@
 // and has options worth different amounts. Nothing is timed and nothing needs quick fingers.
 import { hash } from './rng.js';
 import { fit, GROUP } from './team.js';
+import { trait } from './traits.js';
 import { changes, laneEdge, tname, NAMES, outlook } from './control.js';
 const cl = (v, a, b) => Math.max(a, Math.min(b, v));
 const r2 = (v) => +v.toFixed(3);
@@ -273,7 +274,11 @@ export const MOMENTS = {
         : `${c.p.n} has a runner either side. One wrong step and they are through.`,
       best: k ? 0 : 1,
       opts: [
-        { t: `${df.p.n} goes to win it`, d: `Defending ${df.p.def}`, eff: sh(j, c, k ? 0.04 : b + 0.13, at) },
+        {
+          t: `${df.p.n} goes to win it`,
+          d: `Defending ${df.p.def}`,
+          eff: sh(j, c, (k ? 0.04 : b + 0.13) - (M.mg.life && trait(df.p) === 'tough' ? 0.04 : 0), at),
+        },
         {
           t: 'Drop off and stay together',
           d: 'Make him find the pass',
@@ -389,7 +394,7 @@ export const MOMENTS = {
   tired(M, i) {
     const s = M.s[i];
     const z = out(s)
-      .filter((o) => o.e < 66)
+      .filter((o) => o.e < (M.mg.life ? 72 : 66))
       .sort((a, b) => a.e - b.e)[0];
     if (!z || s.subs >= 5) return null;
     const b = s.bench
