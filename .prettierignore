@@ -1,0 +1,6 @@
+docs
+dist
+src/data
+tests/fixtures
+tools/roster.txt
+package-lock.json

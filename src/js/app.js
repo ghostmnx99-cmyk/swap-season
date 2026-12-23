@@ -1,85 +1,223 @@
-import { A, D, on, act, esc, $, setRender, paint, dialog, closeDialog, toast, ask, ic, cb, date, money, sel } from './ui.js';
+// Starts the game, draws the frame around every screen and moves between them.
+import './autosave.js';
+import './updates.js';
 import * as store from './store.js';
-import { badge, clubBadge, setOwn } from './badge.js';
-import { YOU, table, ord, curRound } from './season.js';
+import { A, on, act, esc, $, setRender, paint, dialog, closeDialog, toast, ic, cb } from './ui.js';
+import { badge } from './badge.js';
+import { YOU } from './season.js';
 import { setupView, blankDraft } from './setup.js';
-import { preMatch, liveView, liveUpdate, liveMount, startLive, stopTimer } from './matchview.js';
-import { hubView, tableView, fixturesView, statsView, teamView, marketView, whatView, endView } from './seasonview.js';
+import { preMatch } from './prematch.js';
+import { liveView, liveUpdate, liveMount, startLive, stopTimer } from './matchview.js';
+import { hubView } from './hub.js';
+import { tableView, fixturesView, statsView, teamView } from './league.js';
+import { marketView } from './market.js';
+import { whatView } from './whatview.js';
+import { endView } from './endview.js';
 import { E } from './editor.js';
 import { careerView } from './careerview.js';
 import { demo } from './demo.js';
 import { unread } from './career.js';
-/* global APP_VERSION */
+import { shelf, homeView, savesView, dataView } from './home.js';
+import { loadBadges, badgesView } from './badges.js';
+
 A.pref = store.pref;
-// --- autosave ---------------------------------------------------------------
-let st, busy = Promise.resolve(), failed = false;
-A.saveNow = () => { clearTimeout(st); const G = A.G; if (!G) return busy; let pos = null; try { pos = table(G).find((t) => t.id === YOU).pos; } catch { /* no table yet */ } busy = busy.then(() => store.saveGame(G, pos)).then(() => { failed = false; }, () => { if (!failed) toast('Your progress could not be saved on this device. Export your save from the Saves page.', 7000); failed = true; }); return busy; };
-A.save = () => { clearTimeout(st); st = setTimeout(A.saveNow, 350); };
-document.addEventListener('visibilitychange', () => { if (document.hidden && A.G) A.saveNow(); }); addEventListener('pagehide', () => { if (A.G) A.saveNow(); });
 // --- theme --------------------------------------------------------------------
-const theme = (t) => { document.documentElement.dataset.theme = t; paint(inGame() ? A.G.clubs[YOU] : null); }, inGame = () => A.G && !['home', 'saves', 'data', 'badges', 'setup'].includes(A.screen); const mq = matchMedia('(prefers-color-scheme: dark)');
-theme(store.pref('theme') || (mq.matches ? 'dark' : 'light')); mq.addEventListener?.('change', () => { if (!store.pref('theme')) theme(mq.matches ? 'dark' : 'light'); });
-on({ theme: () => { const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; store.pref('theme', t); theme(t); } });
+const theme = (t) => {
+  document.documentElement.dataset.theme = t;
+  paint(inGame() ? A.G.clubs[YOU] : null);
+};
+const inGame = () => A.G && !['home', 'saves', 'data', 'badges', 'setup'].includes(A.screen);
+const mq = matchMedia('(prefers-color-scheme: dark)');
+theme(store.pref('theme') || (mq.matches ? 'dark' : 'light'));
+mq.addEventListener?.('change', () => {
+  if (!store.pref('theme')) theme(mq.matches ? 'dark' : 'light');
+});
+on({
+  theme: () => {
+    const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    store.pref('theme', t);
+    theme(t);
+  },
+});
 // --- screens -------------------------------------------------------------------
-const NAV = [['hub', 'Season'], ['team', 'Team'], ['table', 'Table'], ['fixtures', 'Fixtures'], ['stats', 'Stats'], ['market', 'Transfers'], ['career', 'Career'], ['what', 'What if']];
-const V = { hub: () => (A.G.over ? endView() : hubView()), end: () => endView(), team: teamView, table: tableView, fixtures: fixturesView, stats: statsView, market: marketView, career: careerView, what: whatView };
-const cur = () => (A.screen === 'hub' ? A.tab.main || 'hub' : ''); let games = [];
+const NAV = [
+  ['hub', 'Season'],
+  ['team', 'Team'],
+  ['table', 'Table'],
+  ['fixtures', 'Fixtures'],
+  ['stats', 'Stats'],
+  ['market', 'Transfers'],
+  ['career', 'Career'],
+  ['what', 'What if'],
+];
+const V = {
+  hub: () => (A.G.over ? endView() : hubView()),
+  end: () => endView(),
+  team: teamView,
+  table: tableView,
+  fixtures: fixturesView,
+  stats: statsView,
+  market: marketView,
+  career: careerView,
+  what: whatView,
+};
+const cur = () => (A.screen === 'hub' ? A.tab.main || 'hub' : '');
 function head() {
-  const G = A.G && !['home', 'saves', 'data', 'badges'].includes(A.screen), c = cur(); const nav = G && A.screen === 'hub';
+  const G = A.G && !['home', 'saves', 'data', 'badges'].includes(A.screen);
+  const c = cur();
+  const nav = G && A.screen === 'hub';
   return `<header class="top"><div class="in"><button class="brand" ${act(G ? 'tab' : 'home', G ? 'hub' : undefined)} ${A.screen === 'live' ? 'disabled' : ''}>${G ? `${cb(YOU)}<span>${esc(A.G.clubs[YOU].name)}</span>` : `${badge({ shape: 'shield', pattern: 'sash', emblem: 'none', c1: '#ffffff', c2: '#14603d', rim: '#ffffff' })}<span>Swap Season</span>`}</button>${nav ? `<nav class="nav" aria-label="Main">${NAV.map(([k, l]) => `<button ${act('tab', k)} ${c === k || (k === 'hub' && c === 'end') ? 'aria-current="page"' : ''}>${l}${k === 'hub' && unread(A.G) ? `<span class="cnt">${unread(A.G)}</span>` : ''}</button>`).join('')}<button ${act('menu')}>Menu</button></nav>` : ''}<button class="icb ${nav ? '' : 'right'}" ${act('theme')} aria-label="Switch between light and dark">${ic.sun}</button></div></header>`;
 }
-const bar = () => { const c = cur(); const l = [['hub', 'Season', ic.hub], ['team', 'Team', ic.team], ['table', 'Table', ic.table], ['career', 'Career', ic.career]]; return `<nav class="tabbar" aria-label="Main">${l.map(([k, t, i]) => `<button ${act('tab', k)} ${c === k || (k === 'hub' && c === 'end') ? 'aria-current="page"' : ''}>${i}${t}${k === 'hub' && unread(A.G) ? `<span class="cnt">${unread(A.G)}</span>` : ''}</button>`).join('')}<button ${act('menu')} ${['fixtures', 'stats', 'market', 'what'].includes(c) ? 'aria-current="page"' : ''}>${ic.more}More</button></nav>`; };
+const bar = () => {
+  const c = cur();
+  const l = [
+    ['hub', 'Season', ic.hub],
+    ['team', 'Team', ic.team],
+    ['table', 'Table', ic.table],
+    ['career', 'Career', ic.career],
+  ];
+  return `<nav class="tabbar" aria-label="Main">${l.map(([k, t, i]) => `<button ${act('tab', k)} ${c === k || (k === 'hub' && c === 'end') ? 'aria-current="page"' : ''}>${i}${t}${k === 'hub' && unread(A.G) ? `<span class="cnt">${unread(A.G)}</span>` : ''}</button>`).join('')}<button ${act('menu')} ${['fixtures', 'stats', 'market', 'what'].includes(c) ? 'aria-current="page"' : ''}>${ic.more}More</button></nav>`;
+};
 function render() {
   if (A.screen === 'live' && A.live && liveUpdate()) return;
-  const f = document.activeElement, key = f?.dataset?.act ? [f.dataset.act, f.dataset.v, f.dataset.k] : f?.dataset?.ch ? ['', f.dataset.ch] : null; const sx = [...document.querySelectorAll('.tabs,.feed')].map((e) => [e.scrollLeft, e.scrollTop]);
-  const S = A.screen, body = S === 'home' ? homeView() : S === 'setup' ? setupView() : S === 'pre' ? preMatch() : S === 'live' ? liveView() : S === 'saves' ? savesView() : S === 'data' ? dataView() : S === 'badges' ? badgesView() : V[cur()]();
-  paint(inGame() ? A.G.clubs[YOU] : null); $('#app').innerHTML = `${head()}<main id="main">${body}</main>${S === 'hub' && A.G ? bar() : ''}`;
-  if (S === 'live') liveMount(); if (S === 'home') demo($('#demo'), $('#demot'));
-  document.querySelectorAll('.tabs').forEach((e, i) => { if (sx[i]) e.scrollLeft = sx[i][0]; const c = e.querySelector('[aria-current]'); if (c && (c.offsetLeft + c.offsetWidth > e.scrollLeft + e.clientWidth || c.offsetLeft < e.scrollLeft)) e.scrollLeft = c.offsetLeft - 20; });
-  if (key) { const q = key[0] ? [...document.querySelectorAll(`[data-act="${key[0]}"]`)].find((e) => e.dataset.v === key[1] && e.dataset.k === key[2]) : document.querySelector(`[data-ch="${key[1]}"]`); q?.focus({ preventScroll: true }); }
+  const f = document.activeElement;
+  const key = f?.dataset?.act ? [f.dataset.act, f.dataset.v, f.dataset.k] : f?.dataset?.ch ? ['', f.dataset.ch] : null;
+  const sx = [...document.querySelectorAll('.tabs,.feed')].map((e) => [e.scrollLeft, e.scrollTop]);
+  const S = A.screen;
+  const body =
+    S === 'home'
+      ? homeView()
+      : S === 'setup'
+        ? setupView()
+        : S === 'pre'
+          ? preMatch()
+          : S === 'live'
+            ? liveView()
+            : S === 'saves'
+              ? savesView()
+              : S === 'data'
+                ? dataView()
+                : S === 'badges'
+                  ? badgesView()
+                  : V[cur()]();
+  paint(inGame() ? A.G.clubs[YOU] : null);
+  $('#app').innerHTML = `${head()}<main id="main">${body}</main>${S === 'hub' && A.G ? bar() : ''}`;
+  if (S === 'live') liveMount();
+  if (S === 'home') demo($('#demo'), $('#demot'));
+  document.querySelectorAll('.tabs').forEach((e, i) => {
+    if (sx[i]) e.scrollLeft = sx[i][0];
+    const c = e.querySelector('[aria-current]');
+    if (c && (c.offsetLeft + c.offsetWidth > e.scrollLeft + e.clientWidth || c.offsetLeft < e.scrollLeft)) {
+      e.scrollLeft = c.offsetLeft - 20;
+    }
+  });
+  if (key) {
+    const q = key[0]
+      ? [...document.querySelectorAll(`[data-act="${key[0]}"]`)].find(
+          (e) => e.dataset.v === key[1] && e.dataset.k === key[2],
+        )
+      : document.querySelector(`[data-ch="${key[1]}"]`);
+    q?.focus({ preventScroll: true });
+  }
 }
 setRender(render);
-const goHome = async () => { stopTimer(); if (A.live) A.live.paused = true; if (A.G) await A.saveNow(); games = await store.listGames(); A.screen = 'home'; A.live = null; closeDialog(); render(); scrollTo(0, 0); };
-const goto = async (s) => { stopTimer(); closeDialog(); if (A.G) await A.saveNow(); games = await store.listGames(); A.live = null; A.screen = s; render(); scrollTo(0, 0); };
+const goHome = async () => {
+  stopTimer();
+  if (A.live) A.live.paused = true;
+  if (A.G) await A.saveNow();
+  shelf.games = await store.listGames();
+  A.screen = 'home';
+  A.live = null;
+  closeDialog();
+  render();
+  scrollTo(0, 0);
+};
+const goto = async (s) => {
+  stopTimer();
+  closeDialog();
+  if (A.G) await A.saveNow();
+  shelf.games = await store.listGames();
+  A.live = null;
+  A.screen = s;
+  render();
+  scrollTo(0, 0);
+};
 on({
-  tab: (k) => { closeDialog(); stopTimer(); E.sel = null; A.screen = 'hub'; A.tab.main = k; render(); scrollTo(0, 0); }, home: goHome, saves: () => goto('saves'), data: () => goto('data'), badges: () => goto('badges'), resume: () => startLive(true),
-  menu: () => dialog('Menu', `<div class="stack">${[['fixtures', 'Fixtures and results'], ['stats', 'Stats and injuries'], ['market', 'Transfers'], ['what', 'What if']].map(([k, l]) => `<button class="btn" style="width:100%" ${act('tab', k)}>${l}</button>`).join('')}<button class="btn" style="width:100%" ${act('saves')}>Saves, and move my save</button><button class="btn" style="width:100%" ${act('badges')}>Club badges</button><button class="btn" style="width:100%" ${act('data')}>About the data</button><button class="btn" style="width:100%" ${act('home')}>Main menu</button></div>`),
-  new: async (mode) => { if (A.G) await A.saveNow(); A.G = null; A.live = null; A.tab = {}; A.draft = blankDraft(mode === 'take' ? 'take' : 'swap'); A.screen = 'setup'; render(); scrollTo(0, 0); }, draft: async () => { A.G = null; A.tab = {}; A.draft = A.draft || (await store.get('draft')); A.screen = 'setup'; render(); scrollTo(0, 0); },
-  load: async (id) => { try { A.live = null; A.G = await store.loadGame(id); A.tab = {}; A.screen = 'hub'; await store.put('last', id); render(); scrollTo(0, 0); } catch (e) { toast(esc(e instanceof store.SaveError ? e.message : 'That save could not be opened.'), 6000); } },
-  del: async (id) => { const g = games.find((x) => x.id === id); if (await ask('Delete this save?', `${g.club} will be removed from this device. This cannot be undone.`, 'Delete save', true)) { if (A.G?.id === id) { clearTimeout(st); A.G = null; } await busy; await store.deleteGame(id); games = await store.listGames(); render(); } },
-  copy: async (id) => { const g = await store.loadGame(id), t = table(g).find((x) => x.id === YOU).pos; g.id = 's' + Date.now().toString(36) + 'c'; g.label = `Copy at matchday ${curRound(g)}`; await store.saveGame(g, t); if (A.G) await store.put('last', A.G.id); games = await store.listGames(); render(); toast('Copy saved.'); },
-  exp: async (id) => { try { if (A.G?.id === id) await A.saveNow(); const G = await store.loadGame(id), txt = store.exportText(G), name = `swap-season-${G.clubs[YOU].name.normalize('NFD').replace(/[^\w]+/g, '-').toLowerCase().replace(/^-|-$/g, '') || 'club'}-md${curRound(G)}.json`; const file = new File([txt], name, { type: 'application/json' });
-    if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], title: 'Swap Season save' }); return; } catch (e) { if (e.name === 'AbortError') return; } }
-    const u = URL.createObjectURL(file), a = document.createElement('a'); a.href = u; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); toast('Save file downloaded.'); } catch (e) { toast('The save could not be exported.'); } },
-  imp: async (_, el) => { const f = el.files?.[0]; el.value = ''; if (!f) return; try { const G = store.importText(await f.text()); if (await store.get('game:' + G.id)) { if (!(await ask('You already have this save', 'This device already has a version of this season. Keep both? The imported one will be added as a separate save.', 'Keep both'))) return; G.id = 's' + Date.now().toString(36) + 'i'; G.label = 'Imported'; } if (A.G) await A.saveNow(); A.G = G; A.live = null; A.tab = {}; await A.saveNow(); A.screen = 'hub'; render(); scrollTo(0, 0); toast('Save imported.'); } catch (e) { toast(esc(e instanceof store.SaveError ? e.message : 'This file could not be read.'), 7000); } },
+  tab: (k) => {
+    closeDialog();
+    stopTimer();
+    E.sel = null;
+    A.screen = 'hub';
+    A.tab.main = k;
+    render();
+    scrollTo(0, 0);
+  },
+  home: goHome,
+  saves: () => goto('saves'),
+  data: () => goto('data'),
+  badges: () => goto('badges'),
+  resume: () => startLive(true),
+  menu: () =>
+    dialog(
+      'Menu',
+      `<div class="stack">${[
+        ['fixtures', 'Fixtures and results'],
+        ['stats', 'Stats and injuries'],
+        ['market', 'Transfers'],
+        ['what', 'What if'],
+      ]
+        .map(([k, l]) => `<button class="btn" style="width:100%" ${act('tab', k)}>${l}</button>`)
+        .join(
+          '',
+        )}<button class="btn" style="width:100%" ${act('saves')}>Saves, and move my save</button><button class="btn" style="width:100%" ${act('badges')}>Club badges</button><button class="btn" style="width:100%" ${act('data')}>About the data</button><button class="btn" style="width:100%" ${act('home')}>Main menu</button></div>`,
+    ),
+  new: async (mode) => {
+    if (A.G) await A.saveNow();
+    A.G = null;
+    A.live = null;
+    A.tab = {};
+    A.draft = blankDraft(mode === 'take' ? 'take' : 'swap');
+    A.screen = 'setup';
+    render();
+    scrollTo(0, 0);
+  },
+  draft: async () => {
+    A.G = null;
+    A.tab = {};
+    A.draft = A.draft || (await store.get('draft'));
+    A.screen = 'setup';
+    render();
+    scrollTo(0, 0);
+  },
 });
-const impBtn = (c = 'btn') => `<label class="${c}" style="cursor:pointer;position:relative">Import a save<input type="file" accept=".json,application/json,text/plain" data-ch="imp" aria-label="Import a save file" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px"></label>`;
-const gRow = (g, full) => `<li class="row wrap"><span>${g.orig ? clubBadge({ id: g.orig, c1: g.badge.c1, c2: g.badge.c2 }, 'bdg l') : badge(g.badge, 'bdg l')}</span><div class="grow" style="min-width:170px"><b>${esc(g.club)}</b><div class="sm muted">${g.season > 1 ? `Season ${g.season}, ` : ''}${g.over ? 'Season finished' : `Matchday ${g.round}`}${g.pos ? `, ${ord(g.pos)}` : ''}${g.gone && !(g.season > 1) ? ` · replaced ${esc(g.gone)}` : ''}</div><div class="sm muted">${g.label ? esc(g.label) + ' · ' : ''}Saved ${new Date(g.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</div></div><div class="row wrap"><button class="btn p sml" ${act('load', g.id)}>Play</button>${full ? `<button class="btn sml" ${act('exp', g.id)}>Export</button><button class="btn sml" ${act('copy', g.id)}>Copy</button><button class="btn sml dang" ${act('del', g.id)}>Delete</button>` : ''}</div></li>`;
-let hasDraft = false;
-function homeView() { return `<div class="stack"><div class="hero"><div class="demo"><canvas id="demo" aria-hidden="true"></canvas><span id="demot" class="sm"></span></div><h1>Swap Season 26/27</h1><p>Manage a Premier League club from the touchline, one match at a time.</p></div><div class="grid g2"><button class="choice big" ${act('new', 'take')}><b>Take over a club</b><span class="muted">Any of the 20, with its real squad.</span></button><button class="choice big" ${act('new', 'swap')}><b>Create your own club</b><span class="muted">Sign real players and take another club’s place.</span></button></div><div class="row wrap">${hasDraft ? `<button class="btn big" ${act('draft')}>Continue set-up</button>` : ''}</div>
-  ${games.length ? `<div class="card" style="margin-top:22px"><div class="hd"><h3>Your seasons</h3><button class="lnk" ${act('saves')}>Manage saves</button></div><ul class="li">${games.slice(0, 4).map((g) => gRow(g)).join('')}</ul></div>` : ''}
-  <div class="grid g2" style="margin-top:22px"><div class="card stack"><h3>Move my save</h3><p class="muted">Your seasons are kept on this device. Export one here and import it on another.</p><div class="row wrap">${games.length ? `<button class="btn" ${act('saves')}>Export a save</button>` : ''}${impBtn()}</div></div><div class="card stack"><h3>About the data</h3><p class="muted">Squads, fixtures and results as of ${date(D.asOf, { day: 'numeric', month: 'long', year: 'numeric' })}. Ratings and values are our own estimates.</p><button class="btn" ${act('data')}>Sources</button><button class="btn" ${act('badges')}>Add club badges</button></div></div>
-  <p class="sm muted" style="margin-top:18px">Unofficial fan-made game. Not connected with the Premier League or any club. Version ${APP_VERSION}.</p></div>`; }
-function savesView() { return `<div class="stack"><div class="hd"><h1>Saves</h1><button class="btn" ${act(A.G ? 'tab' : 'home', A.G ? 'hub' : undefined)}>${A.G ? 'Back to your season' : 'Main menu'}</button></div><div class="card"><h3>On this device</h3>${games.length ? `<ul class="li">${games.map((g) => gRow(g, true)).join('')}</ul>` : '<p class="muted">No saves yet. Every season you start saves itself here as you play.</p>'}</div><div class="card stack"><h3>Move my save to another device</h3><ol style="list-style:decimal;padding-left:22px"><li>Press Export next to a save. You get a small file.</li><li>Send that file to your other device, for example by email, AirDrop or a cloud drive.</li><li>Open the game there, come to this page, and press Import a save.</li></ol><div>${impBtn('btn p')}</div><p class="sm muted">Importing never replaces a save you already have. On iPhone, the Home Screen app and Safari keep separate saves, so move your save if you switch between them. Clearing your browser’s website data deletes saves, so export one now and then as a backup.</p></div></div>`; }
-// --- the player's own badge pictures ------------------------------------------------
-let own = {}; const WORD = { ARS: 'arsenal', AVL: 'villa', BOU: 'bournemouth', BRE: 'brentford', BHA: 'brighton', CHE: 'chelsea', COV: 'coventry', CRY: 'palace', EVE: 'everton', FUL: 'fulham', HUL: 'hull', IPS: 'ipswich', LEE: 'leeds', LIV: 'liverpool', MCI: 'man[a-z]*[^a-z]*city|mcfc', MUN: 'man[a-z]*[^a-z]*u|mufc', NEW: 'newcastle', NFO: 'forest', SUN: 'sunderland', TOT: 'tottenham|spurs' };
-const small = (f) => new Promise((ok, no) => { const u = URL.createObjectURL(f), i = new Image(); i.onload = () => { const c = document.createElement('canvas'), w = i.naturalWidth || 128, h = i.naturalHeight || 128, k = 128 / Math.max(w, h); c.width = c.height = 128; c.getContext('2d').drawImage(i, (128 - w * k) / 2, (128 - h * k) / 2, w * k, h * k); URL.revokeObjectURL(u); ok(c.toDataURL('image/png')); }; i.onerror = () => { URL.revokeObjectURL(u); no(); }; i.src = u; });
-const keep = async () => { own = setOwn(own); await store.put('badges', own); render(); };
-on({ bdOne: async (_, el) => { const f = el.files?.[0]; if (!f) return; try { own[el.dataset.k] = await small(f); await keep(); } catch { toast('That picture could not be opened.'); } }, bdDel: async (id) => { delete own[id]; await keep(); },
-  bdMany: async (_, el) => { let n = 0; const miss = []; for (const f of [...(el.files || [])]) { const id = Object.keys(WORD).find((k) => new RegExp(WORD[k], 'i').test(f.name) || f.name.toUpperCase().startsWith(k + '.')); try { if (!id) throw 0; own[id] = await small(f); n++; } catch { miss.push(f.name); } } await keep(); toast(`${n} badge${n === 1 ? '' : 's'} added.${miss.length ? ` Not matched to a club: ${esc(miss.slice(0, 3).join(', '))}.` : ''}`, 6000); } });
-const pick = (k, t, many) => `<label class="btn sml ${many ? 'p' : ''}" style="position:relative;cursor:pointer">${t}<input type="file" accept="image/*" ${many ? 'multiple' : ''} data-ch="${many ? 'bdMany' : 'bdOne'}" data-k="${k}" aria-label="${t}" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px"></label>`;
-function badgesView() { return `<div class="stack"><div class="hd"><h1>Club badges</h1><button class="btn" ${act(A.G ? 'tab' : 'home', A.G ? 'hub' : undefined)}>${A.G ? 'Back to your season' : 'Main menu'}</button></div><p>The real badges belong to the clubs, so the game cannot include them. You can add pictures you have saved yourself. They stay on this device and show everywhere in the game.</p><div class="row wrap">${pick('', 'Add several at once', true)}<span class="sm muted grow" style="min-width:200px">Name each file after its club, such as arsenal.png.</span></div><div class="card"><ul class="li">${D.clubs.map((c) => `<li class="row">${clubBadge(c, 'bdg m')}<b class="grow">${esc(c.name)}</b>${own[c.id] ? `<button class="btn sml" ${act('bdDel', c.id)} aria-label="Remove the ${esc(c.name)} picture">Remove</button>` : ''}${pick(c.id, own[c.id] ? 'Change' : 'Add')}</li>`).join('')}</ul></div></div>`; }
-function dataView() { const un = D.players.filter((p) => p.un); return `<div class="stack"><div class="hd"><h1>About the data</h1><button class="btn" ${act(A.G ? 'tab' : 'home', A.G ? 'hub' : undefined)}>${A.G ? 'Back to your season' : 'Main menu'}</button></div><p>Checked on <b>${date(D.asOf, { day: 'numeric', month: 'long', year: 'numeric' })}</b>: ${D.clubs.length} clubs, ${D.players.length} players, ${D.fixtures.length} fixtures and ${D.fixtures.filter((f) => f.s).length} results.</p><div class="grid g2"><div class="card"><h3>Estimated or uncertain</h3><ul style="list-style:disc;padding-left:20px">${[...D.notes, 'Player portraits are simple drawings. Skin, hair and beard were set by eye from the official player photos. Players without a photo share a plain drawing.', 'The game has no official club badges, because they belong to the clubs. You can add your own pictures under Club badges.'].map((n) => `<li style="margin-top:7px">${esc(n)}</li>`).join('')}</ul></div><div class="card"><h3>Sources</h3><ul class="li">${D.sources.map((s) => `<li><a href="${esc(s.u)}" target="_blank" rel="noopener">${esc(s.t)}</a></li>`).join('')}</ul></div></div><div class="card"><h3>Clubs</h3><div class="tw"><table><thead><tr><th class="t">Club</th><th class="t">Manager</th><th class="t">Stadium</th><th>Capacity (approx.)</th></tr></thead><tbody>${D.clubs.map((c) => `<tr><td class="t"><span class="clb">${clubBadge(c, 'bdg s')}${esc(c.name)}</span></td><td class="t">${esc(c.mgr)}</td><td class="t">${esc(c.std)}</td><td>${c.cap.toLocaleString('en-GB')}</td></tr>`).join('')}</tbody></table></div></div><div class="card"><h3>Players with details we could not verify</h3><ul>${un.map((p) => `<li class="row" style="padding:4px 0">${clubBadge(D.clubs.find((c) => c.id === p.c), 'bdg s')}<span class="grow">${esc(p.f)}</span><span class="sm muted">${p.un.join(', ')}</span></li>`).join('')}</ul></div></div>`; }
-// --- offline app and updates ------------------------------------------------------
-if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
-  const had = !!navigator.serviceWorker.controller; let wait = null, going = false;
-  const offer = (w) => { wait = w; toast(`A new version is ready. <button class="btn p sml" ${act('update')}>Update</button>`, 0); };
-  on({ update: async () => { if (A.G) await A.saveNow(); going = true; wait.postMessage('skip'); } });
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && going) location.reload(); });
-  addEventListener('load', async () => { try { const r = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }); if (r.waiting && had) offer(r.waiting); r.addEventListener('updatefound', () => { const w = r.installing; w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) offer(w); }); }); document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); }); } catch { /* the game still works online */ } });
-}
-window.__swap = { A, store }; // used by the automated tests
+window.__swap = { A, store };
+// used by the automated tests
 (async () => {
-  try { navigator.storage?.persist?.(); } catch { /* optional */ } try { own = setOwn(await store.get('badges')); } catch { /* optional */ } try { games = await store.listGames(); const dr = await store.get('draft'); hasDraft = !!dr; const last = await store.get('last'); if (last && games.some((g) => g.id === last)) { A.G = await store.loadGame(last); A.screen = 'hub'; } else if (dr) { A.draft = dr; } } catch (e) { toast(esc(e instanceof store.SaveError ? e.message : 'Your last season could not be opened.'), 6000); A.G = null; A.screen = 'home'; }
+  try {
+    navigator.storage?.persist?.();
+  } catch {
+    /* optional */
+  }
+  try {
+    await loadBadges();
+  } catch {
+    /* optional */
+  }
+  try {
+    shelf.games = await store.listGames();
+    const dr = await store.get('draft');
+    shelf.draft = !!dr;
+    const last = await store.get('last');
+    if (last && shelf.games.some((g) => g.id === last)) {
+      A.G = await store.loadGame(last);
+      A.screen = 'hub';
+    } else if (dr) {
+      A.draft = dr;
+    }
+  } catch (e) {
+    toast(esc(e instanceof store.SaveError ? e.message : 'Your last season could not be opened.'), 6000);
+    A.G = null;
+    A.screen = 'home';
+  }
   render();
 })();

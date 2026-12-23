@@ -1,17 +1,22 @@
 {
- "name": "swap-season",
- "private": true,
- "type": "module",
- "devDependencies": {
-  "@fontsource/archivo-narrow": "^5.3.1",
-  "@fontsource/libre-franklin": "^5.3.1",
-  "esbuild": "^0.28.2"
- },
- "scripts": {
-  "build": "node build.mjs",
-  "test": "node tests/unit.mjs",
-  "test:ui": "bash tests/run-ui.sh",
-  "test:pwa": "node tests/pwa.cjs",
-  "tune": "node tests/tune.mjs 0 200"
- }
+  "name": "swap-season",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@fontsource/archivo-narrow": "^5.3.1",
+    "@fontsource/libre-franklin": "^5.3.1",
+    "esbuild": "^0.28.2",
+    "eslint": "^9.39.5",
+    "globals": "^17.15.1",
+    "prettier": "^3.10.3"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "lint": "eslint src tests build.mjs && prettier --check src tests build.mjs",
+    "format": "prettier --write src tests build.mjs",
+    "test": "node tests/unit.mjs",
+    "test:all": "bash tests/all.sh",
+    "test:ui": "bash tests/run-ui.sh",
+    "tune": "node tests/tune.mjs 0 200"
+  }
 }

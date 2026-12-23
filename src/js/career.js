@@ -1,139 +1,241 @@
-// The manager's career: board, fans, morale, training, inbox, achievements and moving on to new seasons.
+// The manager's career: the board, the fans, morale, training and what changes after every matchday.
 import { rng, hash } from './rng.js';
-import { YOU, GONE, squadOf, table, dirty, move, unavailable, roundFx, avg, sellOffer, sellCheck, aiWindow, tidyTeam, summary, snap, hydrate, style, ord, winOpen, clubSquad } from './season.js';
-import { GROUP, MIN, counts, teamRating, bestFormation, autoPick, pickBench, TACTICS } from './team.js';
+import { YOU, squadOf, table, unavailable } from './season.js';
+import { GROUP, teamRating } from './team.js';
+import { inbox } from './events.js';
+import { checkAch } from './achievements.js';
+
 export const WIN1 = ['2027-01-01', '2027-02-01', '2026-09-01'];
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), pick = (r, l) => l[r.int(l.length)];
+export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+export const pick = (r, l) => l[r.int(l.length)];
 /** Estimated ceiling for a player. Young players have room to grow. */
-export function potential(p) { const r = rng(hash('pot', p.id)), a = p.age, s = a <= 18 ? 6 + r() * 11 : a <= 21 ? 4 + r() * 8 : a <= 24 ? 2 + r() * 5 : a <= 27 ? r() * 3 : 0; return Math.round(clamp(p.ovr + s, p.ovr, Math.max(93, p.ovr))); }
+export function potential(p) {
+  const r = rng(hash('pot', p.id));
+  const a = p.age;
+  const s = a <= 18 ? 6 + r() * 11 : a <= 21 ? 4 + r() * 8 : a <= 24 ? 2 + r() * 5 : a <= 27 ? r() * 3 : 0;
+  return Math.round(clamp(p.ovr + s, p.ovr, Math.max(93, p.ovr)));
+}
 /** Same value formula as the data file (an estimate in millions). */
-export function worth(p) { const a = p.age, k = a <= 21 ? 1.25 : a <= 24 ? 1.18 : a <= 27 ? 1 : a <= 29 ? .78 : a <= 31 ? .5 : a <= 33 ? .3 : .15; let v = 1.6 * Math.exp((p.ovr - 62) * .158) * k * (p.pos[0] === 'GK' ? .75 : GROUP[p.pos[0]] === 'ATT' ? 1.12 : 1); v = clamp(v, .3, 200); return v < 10 ? +v.toFixed(1) : v < 50 ? Math.round(v) : Math.round(v / 5) * 5; }
-export function uplift(p, n) { p.ovr = clamp(p.ovr + n, 45, 95); const g = GROUP[p.pos[0]]; for (const k of g === 'GK' ? ['gk'] : g === 'DEF' ? ['def', 'mid'] : g === 'MID' ? ['mid', 'def', 'att'] : ['att', 'mid']) p[k] = clamp(p[k] + n, 5, 97); p.val = worth(p); }
-export const TRAIN = { bal: ['Balanced', 'Steady development for everyone.'], rec: ['Recovery', 'Extra fitness before the next match, but slower development.'], att: ['Attacking', 'Attackers develop faster, others slower.'], def: ['Defending', 'Defenders and goalkeepers develop faster, others slower.'], tac: ['Match preparation', 'A small lift in your next match, but slower development.'], you: ['Young players', 'Players of 21 and under develop much faster, others slower.'] };
-export const GOALS = { 2: 'Challenge for the title: finish in the top two', 4: 'Qualify for the Champions League: finish in the top four', 7: 'Qualify for Europe: finish seventh or better', 12: 'Finish twelfth or better', 17: 'Stay up: finish seventeenth or better' };
-export const seasonName = (G, n = 0) => { const y = 2026 + (G.car?.year || 0) + n; return `${y}/${String(y + 1).slice(2)}`; };
-const expRank = (G) => { const f = (id) => teamRating(squadOf(G, id), G.clubs[id].formation) + (G.clubs[id].adj || 0) * .5, m = f(YOU); return G.order.filter((id) => id !== YOU && f(id) > m).length + 1; };
-export function setGoal(G) { let e = expRank(G); if (G.start === 'today' && G.round === G.from) e = Math.round((e + (G.inherit ? table(G).find((t) => t.id === YOU).pos : 20)) / 2); G.car.exp = e; G.car.goal = e <= 2 ? 2 : e <= 5 ? 4 : e <= 8 ? 7 : e <= 13 ? 12 : 17; }
-export function startCareer(G) { G.car = { season: 1, year: 0, win: WIN1, board: 60, fans: 60, train: 'bal', inbox: [], ach: {}, hist: [], prom: [], plans: [], last: [] }; setGoal(G); mail(G, 'board', { subj: 'Welcome from the board', from: 'The board', text: `Welcome to ${G.clubs[YOU].name}. Our aim this season: ${GOALS[G.car.goal].replace(/^./, (x) => x.toLowerCase())}. ${G.bank !== null ? `There is £${G.bank}m for signings when the window opens.` : ''}` }); }
-export const mail = (G, type, o) => { G.car.inbox.unshift({ id: (G.car.nid = (G.car.nid || 0) + 1), type, r: G.round, s: G.car.season, ...o }); G.car.inbox.length = Math.min(G.car.inbox.length, 40); return G.car.inbox[0]; };
+export function worth(p) {
+  const a = p.age;
+  const k = a <= 21 ? 1.25 : a <= 24 ? 1.18 : a <= 27 ? 1 : a <= 29 ? 0.78 : a <= 31 ? 0.5 : a <= 33 ? 0.3 : 0.15;
+  let v = 1.6 * Math.exp((p.ovr - 62) * 0.158) * k * (p.pos[0] === 'GK' ? 0.75 : GROUP[p.pos[0]] === 'ATT' ? 1.12 : 1);
+  v = clamp(v, 0.3, 200);
+  return v < 10 ? +v.toFixed(1) : v < 50 ? Math.round(v) : Math.round(v / 5) * 5;
+}
+export function uplift(p, n) {
+  p.ovr = clamp(p.ovr + n, 45, 95);
+  const g = GROUP[p.pos[0]];
+  for (const k of g === 'GK'
+    ? ['gk']
+    : g === 'DEF'
+      ? ['def', 'mid']
+      : g === 'MID'
+        ? ['mid', 'def', 'att']
+        : ['att', 'mid']) {
+    p[k] = clamp(p[k] + n, 5, 97);
+  }
+  p.val = worth(p);
+}
+export const TRAIN = {
+  bal: ['Balanced', 'Steady development for everyone.'],
+  rec: ['Recovery', 'Extra fitness before the next match, but slower development.'],
+  att: ['Attacking', 'Attackers develop faster, others slower.'],
+  def: ['Defending', 'Defenders and goalkeepers develop faster, others slower.'],
+  tac: ['Match preparation', 'A small lift in your next match, but slower development.'],
+  you: ['Young players', 'Players of 21 and under develop much faster, others slower.'],
+};
+export const GOALS = {
+  2: 'Challenge for the title: finish in the top two',
+  4: 'Qualify for the Champions League: finish in the top four',
+  7: 'Qualify for Europe: finish seventh or better',
+  12: 'Finish twelfth or better',
+  17: 'Stay up: finish seventeenth or better',
+};
+export const seasonName = (G, n = 0) => {
+  const y = 2026 + (G.car?.year || 0) + n;
+  return `${y}/${String(y + 1).slice(2)}`;
+};
+const expRank = (G) => {
+  const f = (id) => teamRating(squadOf(G, id), G.clubs[id].formation) + (G.clubs[id].adj || 0) * 0.5;
+  const m = f(YOU);
+  return G.order.filter((id) => id !== YOU && f(id) > m).length + 1;
+};
+export function setGoal(G) {
+  let e = expRank(G);
+  if (G.start === 'today' && G.round === G.from) {
+    e = Math.round((e + (G.inherit ? table(G).find((t) => t.id === YOU).pos : 20)) / 2);
+  }
+  G.car.exp = e;
+  G.car.goal = e <= 2 ? 2 : e <= 5 ? 4 : e <= 8 ? 7 : e <= 13 ? 12 : 17;
+}
+export function startCareer(G) {
+  G.car = {
+    season: 1,
+    year: 0,
+    win: WIN1,
+    board: 60,
+    fans: 60,
+    train: 'bal',
+    inbox: [],
+    ach: {},
+    hist: [],
+    prom: [],
+    plans: [],
+    last: [],
+  };
+  setGoal(G);
+  mail(G, 'board', {
+    subj: 'Welcome from the board',
+    from: 'The board',
+    text: `Welcome to ${G.clubs[YOU].name}. Our aim this season: ${GOALS[G.car.goal].replace(/^./, (x) => x.toLowerCase())}. ${G.bank !== null ? `There is £${G.bank}m for signings when the window opens.` : ''}`,
+  });
+}
+export const mail = (G, type, o) => {
+  G.car.inbox.unshift({ id: (G.car.nid = (G.car.nid || 0) + 1), type, r: G.round, s: G.car.season, ...o });
+  G.car.inbox.length = Math.min(G.car.inbox.length, 40);
+  return G.car.inbox[0];
+};
 export const unread = (G) => G.car.inbox.filter((m) => m.opts && m.res === undefined).length;
 /** Captain on the pitch, home crowd and match preparation. Small, but real. */
-export function captainLift(G, xi, f) { const c = G.car; if (!c) return 0; return (xi.some((p) => p.id === G.clubs[YOU].cap) ? .2 : 0) + (f.h === YOU ? (c.fans - 60) * .01 : 0) + (c.train === 'tac' ? .5 : 0); }
-const mor = (p, d) => { p.mor = clamp(Math.round((p.mor ?? 65) + d), 5, 100); };
-const team = (G, d) => squadOf(G, YOU).forEach((p) => mor(p, d));
-const board = (G, d) => { G.car.board = clamp(Math.round((G.car.board + d) * 10) / 10, 0, 100); }, fans = (G, d) => { G.car.fans = clamp(Math.round((G.car.fans + d) * 10) / 10, 0, 100); };
-const myFx = (G, r) => G.fx.find((f) => f.r === r && (f.h === YOU || f.a === YOU));
-const cash = (G, v) => { if (G.bank !== null) G.bank = +(G.bank + v).toFixed(1); };
-
-// --- inbox events. Each option returns the outcome in words. ---------------
-const P = (G, m) => G.players[m.p];
-export const EV = {
-  minutes: { gen: (G, r) => { const y = G.clubs[YOU], l = squadOf(G, YOU).filter((p) => !y.xi.includes(p.id) && !unavailable(p, G.round) && p.pos[0] !== 'GK' && p.ovr >= 74 && p.mor < 62).sort((a, b) => b.ovr - a.ovr); if (!l.length) return null; const p = l[0]; return { p: p.id, from: p.n, subj: 'I want to play', text: `${p.n} has come to see you. He feels he is good enough to start and is not happy on the bench.` }; }, opts: [['Promise him a start soon', (G, m) => { G.car.prom.push({ p: m.p, by: G.round + 3, min: P(G, m).s.min }); mor(P(G, m), 14); return 'He leaves happy, but he expects to play in the next three matches.'; }], ['Tell him to earn it in training', (G, m) => { if (hash(G.seed, m.id) % 2) { mor(P(G, m), 5); P(G, m).dev = (P(G, m).dev || 0) + .3; return 'He takes it as a challenge and trains harder.'; } mor(P(G, m), -7); return 'He does not like the answer.'; }], ['Tell him he is not in your plans', (G, m) => { mor(P(G, m), -18); board(G, 1); return 'Honest, but harsh. Expect him to want a move.'; }]] },
-  big: { gen: (G) => { const f = myFx(G, G.round); if (!f) return null; const o = f.h === YOU ? f.a : f.h, t = table(G).find((x) => x.id === o); if (t.pos > 5 || G.round < 4) return null; return { from: 'Press officer', subj: `Press conference: ${G.clubs[o].name}`, text: `The press want your view before the match against ${G.clubs[o].name}, who are ${ord(t.pos)}.` }; }, opts: [['"We can beat anyone."', (G) => { team(G, 3); fans(G, 3); board(G, -1); return 'The players and fans love it. The board hope you can back it up.'; }], ['"They are favourites."', (G) => { team(G, 1); fans(G, -2); return 'It takes some pressure off the players.'; }], ['Say as little as possible', () => 'A dull press conference. Nobody minds.']] },
-  hot: { gen: (G) => { const l = lastRes(G, 3); if (l !== 'WWW') return null; return { from: 'Press officer', subj: 'Three wins in a row', text: 'Reporters are asking how far this team can go.' }; }, opts: [['Praise the players', (G) => { team(G, 4); return 'The dressing room is buzzing.'; }], ['Keep their feet on the ground', (G) => { board(G, 2); team(G, 1); return 'The board like your calm approach.'; }], ['Talk up your own tactics', (G) => { fans(G, 2); team(G, -2); return 'The fans enjoy it, but some players roll their eyes.'; }]] },
-  cold: { gen: (G) => { const l = lastRes(G, 3); if (l.length < 3 || l.includes('W') || l === 'DDD') return null; return { from: 'Press officer', subj: 'Questions about results', text: 'After a poor run, the press want to know who is responsible.' }; }, opts: [['Take the blame yourself', (G) => { team(G, 6); board(G, -2); return 'The players appreciate it. The board notice too.'; }], ['Say the players must do better', (G) => { const ok = hash(G.seed, G.round, 'cold') % 3 === 0; team(G, ok ? 5 : -6); return ok ? 'It works. They want to prove a point.' : 'It goes down badly in the dressing room.'; }], ['Point to bad luck', (G) => { fans(G, -3); return 'The fans are not convinced.'; }]] },
-  bust: { gen: (G, r) => { const l = squadOf(G, YOU).filter((p) => p.s.min > 0 || p.ovr > 72); if (l.length < 6) return null; const a = pick(r, l), b = pick(r, l.filter((x) => x !== a)); return { p: a.id, q: b.id, from: 'Assistant', subj: 'Training ground row', text: `${a.n} and ${b.n} had to be separated in training today.` }; }, opts: [['Fine them both', (G, m) => { mor(P(G, m), -5); mor(G.players[m.q], -5); board(G, 2); team(G, 1); return 'Two unhappy players, but everyone knows the rules now.'; }], ['Sit them down together', (G, m) => { const ok = hash(G.seed, m.id, 'b') % 10 < 7; mor(P(G, m), ok ? 5 : -4); mor(G.players[m.q], ok ? 5 : -4); return ok ? 'They shake hands and move on.' : 'They are still not talking.'; }], ['Let it go', (G) => { team(G, -2); return 'The rest of the squad think you should have stepped in.'; }]] },
-  rush: { gen: (G) => { const l = squadOf(G, YOU).filter((p) => p.hurt > G.round && p.hurt <= G.round + 2 && p.ovr >= 76).sort((a, b) => b.ovr - a.ovr); if (!l.length) return null; const p = l[0]; return { p: p.id, from: 'Physio', subj: `${p.n} is nearly fit`, text: `${p.n} is due back on matchday ${p.hurt}. He could play the next match, but there is a real chance the injury returns.` }; }, opts: [['Bring him back early', (G, m) => { const p = P(G, m); if (hash(G.seed, m.id, 'x') % 100 < 35) { p.hurt = G.round + 4; mor(p, -6); return 'The injury flares up in training. He is out for another four matches.'; } delete p.hurt; p.fit = 74; mor(p, 6); return 'He comes through training. He is available, though short of fitness.'; }], ['Give him time', (G, m) => { mor(P(G, m), 2); return 'He will be back when he is ready.'; }]] },
-  sponsor: { gen: (G) => (G.bank === null ? null : { from: 'Commercial team', subj: 'A sponsor wants a stadium deal', text: 'A betting company will pay £12m to put its name all over your stadium. Fans will not like it.' }), opts: [['Take the money', (G) => { cash(G, 12); fans(G, -9); board(G, 4); return '£12m goes into your transfer budget. The fans are angry.'; }], ['Turn it down', (G) => { fans(G, 6); board(G, -3); return 'The fans sing your name. The board sigh.'; }]] },
-  youth: { gen: (G, r) => { const l = squadOf(G, YOU).filter((p) => p.age <= 21 && p.pot > p.ovr + 3); if (!l.length) return null; const p = pick(r, l); return { p: p.id, from: 'Academy coach', subj: `${p.n} is impressing`, text: `${p.n} (${p.age}) has been outstanding in training. How should we handle him?` }; }, opts: [['Give him extra coaching', (G, m) => { P(G, m).dev = (P(G, m).dev || 0) + .7; mor(P(G, m), 5); return 'He is improving quickly.'; }], ['Have a senior player mentor him', (G, m) => { P(G, m).dev = (P(G, m).dev || 0) + .4; const c = G.players[G.clubs[YOU].cap]; if (c) mor(c, 4); return 'Your captain takes him under his wing. Both enjoy it.'; }], ['Keep things as they are', () => 'No rush. He has time.']] },
-  open: { gen: () => ({ from: 'Fan club', subj: 'Open training session?', text: 'Supporters have asked to watch training this week.' }), opts: [['Open the gates', (G) => { fans(G, 6); squadOf(G, YOU).forEach((p) => { p.fit = Math.max(40, p.fit - 3); }); return 'Hundreds of children go home with autographs. Training was a little less useful.'; }], ['Not this week', (G) => { fans(G, -2); return 'They understand, mostly.'; }]] },
-  tired: { gen: (G) => { const y = G.clubs[YOU], l = y.xi.map((x) => G.players[x]).filter((p) => p && p.fit < 76 && p.pos[0] !== 'GK').sort((a, b) => a.fit - b.fit); if (!l.length) return null; return { p: l[0].id, from: 'Fitness coach', subj: `${l[0].n} is running on empty`, text: `${l[0].n} is at ${l[0].fit}% fitness. What do you want to do?` }; }, opts: [['Give him two days off', (G, m) => { const p = P(G, m); p.fit = Math.min(100, p.fit + 14); mor(p, 4); return 'He comes back fresher.'; }], ['He trains like everyone else', (G, m) => { P(G, m).dev = (P(G, m).dev || 0) + .1; return 'He gets on with it.'; }]] },
-  funds: { gen: (G) => (G.bank === null || G.car.board < 68 || G.jan.state !== 'before' || G.round < 12 ? null : { from: 'The board', subj: 'Your January budget', text: 'We are pleased with how things are going. Is there anything you need?' }), opts: [['Ask for £25m', (G) => { const ok = hash(G.seed, G.round, 'f') % 100 < G.car.board; if (ok) { cash(G, 25); return 'Approved. £25m has been added to your budget.'; } board(G, -4); return 'They say no, and seem a little annoyed.'; }], ['Ask for £10m', (G) => { cash(G, 10); return 'Approved. £10m has been added to your budget.'; }], ['Say you are happy with what you have', (G) => { board(G, 5); return 'They like that answer.'; }]] },
-  meal: { gen: (G) => (lastRes(G, 1) === 'W' ? { from: G.players[G.clubs[YOU].cap]?.n || 'The captain', subj: 'Team night out?', text: 'The lads would like to celebrate the win together. Is that all right with you?' } : null), opts: [['Yes, and it is on you', (G) => { team(G, 5); squadOf(G, YOU).forEach((p) => { p.fit = Math.max(40, p.fit - 2); }); return 'A great night. A few sore heads the next morning.'; }], ['A quiet dinner only', (G) => { team(G, 2); return 'A sensible evening. Everyone was home by ten.'; }], ['No, the next match matters more', (G) => { team(G, -3); board(G, 1); return 'There is some grumbling.'; }]] },
-  bid: { gen: (G, r) => { if (!winOpen(G)) return null; const l = squadOf(G, YOU).filter((p) => p.ovr >= 75 && !sellCheck(G, p)); if (!l.length) return null; const p = r.pick(l, (x) => Math.exp((x.ovr - 78) * .2)), o = sellOffer(G, p), fee = +(p.val * (1.05 + r() * .5)).toFixed(1); return { p: p.id, to: o.to, fee, from: G.clubs[o.to].name, subj: `Offer for ${p.n}`, text: `${G.clubs[o.to].name} have offered £${fee}m for ${p.n}. We value him at about £${p.val}m.` }; }, opts: [['Accept', (G, m) => { const p = P(G, m); if (!winOpen(G) || !p || p.c !== YOU || sellCheck(G, p)) return 'The deal can no longer be done.'; const n = p.n; cash(G, m.fee); if (p.ovr > 82) fans(G, -6); move(G, p, m.to, m.fee); return `${n} has left for £${m.fee}m.`; }], ['Reject', (G, m) => { const p = P(G, m); if (p && hash(G.seed, m.id, 'r') % 10 < 3) { mor(p, -10); return `${p.n} is disappointed. He wanted the move.`; } if (p) mor(p, 3); return 'Not for sale. The fans approve.'; }]] },
-};
-export function answer(G, id, k) { const m = G.car.inbox.find((x) => x.id === +id), o = m && EV[m.type]?.opts[k]; if (!o || m.res !== undefined) return ''; m.pick = o[0]; m.res = m.p && !G.players[m.p] ? 'This is no longer relevant.' : o[1](G, m); return m.res; }
-export const lastRes = (G, n) => G.fx.filter((f) => f.rev && f.r < G.round).slice(-n).map((f) => f.rev.res).join('');
-function inbox(G, r) {
-  const c = G.car, q = rng(hash(G.seed, 'mail', G.round)); for (const m of c.inbox) if (m.opts && m.res === undefined && (m.s !== c.season || m.r < G.round - 2 || G.round > 38)) m.res = 'You did not answer in time.';
-  if (G.over || G.round > 38 || c.inbox.filter((m) => m.opts && m.res === undefined).length >= 2) return;
-  const pri = winOpen(G) && q() < .6 ? ['bid'] : []; const rest = Object.keys(EV).filter((k) => k !== 'bid' && !c.last.includes(k)).sort(() => q() - .5).sort((a, b) => (EVW[b] || 0) - (EVW[a] || 0)); if (!pri.length && q() > .68) return;
-  for (const k of [...pri, ...rest]) { const e = EV[k].gen(G, q); if (!e) continue; mail(G, k, { ...e, opts: EV[k].opts.map((o) => o[0]) }); if (k !== 'bid') { c.last.push(k); if (c.last.length > 5) c.last.shift(); } break; }
+export function captainLift(G, xi, f) {
+  const c = G.car;
+  if (!c) return 0;
+  return (
+    (xi.some((p) => p.id === G.clubs[YOU].cap) ? 0.2 : 0) +
+    (f.h === YOU ? (c.fans - 60) * 0.01 : 0) +
+    (c.train === 'tac' ? 0.5 : 0)
+  );
 }
-const EVW = { funds: 3, minutes: 2, rush: 2, cold: 2, hot: 2 };
-
+export const mor = (p, d) => {
+  p.mor = clamp(Math.round((p.mor ?? 65) + d), 5, 100);
+};
+export const team = (G, d) => squadOf(G, YOU).forEach((p) => mor(p, d));
+export const board = (G, d) => {
+  G.car.board = clamp(Math.round((G.car.board + d) * 10) / 10, 0, 100);
+};
+export const fans = (G, d) => {
+  G.car.fans = clamp(Math.round((G.car.fans + d) * 10) / 10, 0, 100);
+};
+export const myFx = (G, r) => G.fx.find((f) => f.r === r && (f.h === YOU || f.a === YOU));
+export const cash = (G, v) => {
+  if (G.bank !== null) G.bank = +(G.bank + v).toFixed(1);
+};
+export const lastRes = (G, n) =>
+  G.fx
+    .filter((f) => f.rev && f.r < G.round)
+    .slice(-n)
+    .map((f) => f.rev.res)
+    .join('');
 // --- what happens after every matchday --------------------------------------
 export function afterRound(G, r) {
-  const c = G.car; if (!c) return; const f = myFx(G, r); if (!f?.rev) return; const s = f.h === YOU ? 0 : 1, res = f.rev.res, lu = new Map(f.lu[s].map((x) => [x[0], x])), T = table(G), me = T.find((t) => t.id === YOU), op = T.find((t) => t.id === (s ? f.h : f.a)), big = f.sc[s] - f.sc[1 - s];
-  board(G, (res === 'W' ? 2.6 + (op.pos <= 5 ? 1.5 : 0) : res === 'D' ? (op.pos <= 6 ? .5 : -.6) : op.pos <= 5 ? -1.3 : -2.6) + clamp((c.goal - me.pos) * .12, -1, .8)); fans(G, (res === 'W' ? 2.4 : res === 'D' ? -.3 : -2.4) + clamp(big * .4, -1.5, 1.5) + (c.fans > 75 ? -.8 : c.fans < 40 ? .8 : 0));
-  const xiMin = (() => { const l = f.lu[s].filter((x) => !x[4]).map((x) => G.players[x[0]].ovr); return l.reduce((a, b) => a + b, 0) / l.length; })();
+  const c = G.car;
+  if (!c) return;
+  const f = myFx(G, r);
+  if (!f?.rev) return;
+  const s = f.h === YOU ? 0 : 1;
+  const res = f.rev.res;
+  const lu = new Map(f.lu[s].map((x) => [x[0], x]));
+  const T = table(G);
+  const me = T.find((t) => t.id === YOU);
+  const op = T.find((t) => t.id === (s ? f.h : f.a));
+  const big = f.sc[s] - f.sc[1 - s];
+  board(
+    G,
+    (res === 'W'
+      ? 2.6 + (op.pos <= 5 ? 1.5 : 0)
+      : res === 'D'
+        ? op.pos <= 6
+          ? 0.5
+          : -0.6
+        : op.pos <= 5
+          ? -1.3
+          : -2.6) + clamp((c.goal - me.pos) * 0.12, -1, 0.8),
+  );
+  fans(
+    G,
+    (res === 'W' ? 2.4 : res === 'D' ? -0.3 : -2.4) +
+      clamp(big * 0.4, -1.5, 1.5) +
+      (c.fans > 75 ? -0.8 : c.fans < 40 ? 0.8 : 0),
+  );
+  const xiMin = (() => {
+    const l = f.lu[s].filter((x) => !x[4]).map((x) => G.players[x[0]].ovr);
+    return l.reduce((a, b) => a + b, 0) / l.length;
+  })();
   for (const p of squadOf(G, YOU)) {
-    const l = lu.get(p.id), out = unavailable(p, r); let d = res === 'W' ? 2.5 : res === 'D' ? 0 : -2.5; if (l) d += l[2] >= 45 ? 1.2 : .3; else if (!out && p.ovr >= xiMin - 2.5) d -= 2.6; else if (!out && p.age > 21) d -= .5; if (l && l[3] >= 7.8) d += 1.5; d += (65 - p.mor) * .06; mor(p, d);
-    const room = p.pot - p.ovr, g = GROUP[p.pos[0]], tr = c.train; let k = tr === 'rec' || tr === 'tac' ? .55 : tr === 'att' ? (g === 'ATT' ? 1.6 : .75) : tr === 'def' ? (g === 'DEF' || g === 'GK' ? 1.6 : .75) : tr === 'you' ? (p.age <= 21 ? 1.8 : .6) : 1;
-    let dv = room > 0 ? room * .0065 * (p.age <= 21 ? 1.3 : p.age <= 24 ? 1 : .7) * (.45 + (l ? l[2] / 90 * .9 : 0)) * (l ? 1 + (l[3] - 6.8) * .22 : 1) * k * (G.mg?.perks.includes('mentor') ? 1.3 : 1) : 0; if (p.age >= 32) dv -= .012 * (p.age - 31); p.dev = +((p.dev || 0) + dv).toFixed(3);
-    if (p.dev >= 1) { p.dev -= 1; uplift(p, 1); G.news.push({ r, t: `${p.n} has improved to ${p.ovr}.`, k: 'good' }); } else if (p.dev <= -1) { p.dev += 1; uplift(p, -1); G.news.push({ r, t: `${p.n} is slowing down. He is now rated ${p.ovr}.`, k: 'bad' }); }
+    const l = lu.get(p.id);
+    const out = unavailable(p, r);
+    let d = res === 'W' ? 2.5 : res === 'D' ? 0 : -2.5;
+    if (l) d += l[2] >= 45 ? 1.2 : 0.3;
+    else if (!out && p.ovr >= xiMin - 2.5) d -= 2.6;
+    else if (!out && p.age > 21) d -= 0.5;
+    if (l && l[3] >= 7.8) d += 1.5;
+    d += (65 - p.mor) * 0.06;
+    mor(p, d);
+    const room = p.pot - p.ovr;
+    const g = GROUP[p.pos[0]];
+    const tr = c.train;
+    const k =
+      tr === 'rec' || tr === 'tac'
+        ? 0.55
+        : tr === 'att'
+          ? g === 'ATT'
+            ? 1.6
+            : 0.75
+          : tr === 'def'
+            ? g === 'DEF' || g === 'GK'
+              ? 1.6
+              : 0.75
+            : tr === 'you'
+              ? p.age <= 21
+                ? 1.8
+                : 0.6
+              : 1;
+    let dv =
+      room > 0
+        ? room *
+          0.0065 *
+          (p.age <= 21 ? 1.3 : p.age <= 24 ? 1 : 0.7) *
+          (0.45 + (l ? (l[2] / 90) * 0.9 : 0)) *
+          (l ? 1 + (l[3] - 6.8) * 0.22 : 1) *
+          k *
+          (G.mg?.perks.includes('mentor') ? 1.3 : 1)
+        : 0;
+    if (p.age >= 32) dv -= 0.012 * (p.age - 31);
+    p.dev = +((p.dev || 0) + dv).toFixed(3);
+    if (p.dev >= 1) {
+      p.dev -= 1;
+      uplift(p, 1);
+      G.news.push({ r, t: `${p.n} has improved to ${p.ovr}.`, k: 'good' });
+    } else if (p.dev <= -1) {
+      p.dev += 1;
+      uplift(p, -1);
+      G.news.push({ r, t: `${p.n} is slowing down. He is now rated ${p.ovr}.`, k: 'bad' });
+    }
     if (tr === 'rec') p.fit = Math.min(100, p.fit + 7);
   }
-  for (const q of c.prom.slice()) { const p = G.players[q.p]; if (!p || p.c !== YOU) c.prom.splice(c.prom.indexOf(q), 1); else if (p.s.min >= q.min + 60) { mor(p, 8); G.news.push({ r, t: `You kept your promise to ${p.n}.`, k: 'good' }); c.prom.splice(c.prom.indexOf(q), 1); } else if (G.round > q.by) { mor(p, -20); team(G, -2); G.news.push({ r, t: `You broke your promise to ${p.n}. The players noticed.`, k: 'bad' }); c.prom.splice(c.prom.indexOf(q), 1); } }
-  if (c.board < 32 && !c.warned) { c.warned = true; mail(G, 'board', { from: 'The board', subj: 'A warning', text: 'Results are not good enough. If things have not improved by the end of the season, we will look for a new manager.' }); } else if (c.board > 45) c.warned = false;
-  c.fresh = checkAch(G, f, s, T, me, op); inbox(G, r);
-}
-// --- achievements -------------------------------------------------------------
-const evs = (f, s, t) => f.ev.filter((e) => e[0] === t && e[2] === s);
-const mine = (G) => G.fx.filter((f) => f.rev);
-export const ACH = {
-  first: ['Off the mark', 'Win your first match', (x) => x.res === 'W'], five: ['Five star', 'Score five or more in a match', (x) => x.gf >= 5], wall: ['Brick wall', 'Keep three clean sheets in a row', (x) => x.l.length >= 3 && x.l.slice(-3).every((f) => f.sc[f.h === YOU ? 1 : 0] === 0)],
-  run5: ['On a roll', 'Win five in a row', (x) => x.last(5) === 'WWWWW'], unb10: ['Hard to beat', 'Go ten matches unbeaten', (x) => x.l.length >= 10 && !x.last(10).includes('L')], giant: ['Giant killers', 'Beat a team in the top two', (x) => x.res === 'W' && x.op.pos <= 2 && x.r >= 5],
-  back: ['Never beaten', 'Win after being two goals down', (x) => x.res === 'W' && x.f.ev.reduce((a, e) => { if (e[0] === 'goal') { a[0] += e[2] === x.s ? 1 : -1; a[1] = Math.min(a[1], a[0]); } return a; }, [0, 0])[1] <= -2], late: ['At the death', 'Score a winner in the 90th minute or later', (x) => { const g = x.f.ev.filter((e) => e[0] === 'goal').at(-1); return x.res === 'W' && x.gf - x.ga === 1 && g && g[2] === x.s && g[1] >= 90; }],
-  hat: ['Match ball', 'One of your players scores a hat-trick', (x) => { const n = {}; evs(x.f, x.s, 'goal').forEach((e) => { if (e[5] !== 'og') n[e[3]] = (n[e[3]] || 0) + 1; }); return Object.values(n).some((v) => v >= 3); }], long: ['From another postcode', 'Score from 25 yards or more', (x) => x.f.sh?.some((h) => h.s === x.s && h.o === 'goal' && h.k !== 'pen' && dist(h) >= 25)],
-  ten: ['Backs to the wall', 'Win with ten men', (x) => x.res === 'W' && x.f.st.rc[x.s] > 0], sub: ['Super sub', 'A substitute scores twice', (x) => x.f.lu[x.s].some((l) => l[4] && evs(x.f, x.s, 'goal').filter((e) => e[3] === l[0] && e[5] !== 'og').length >= 2)], pen: ['Safe hands', 'Your goalkeeper saves a penalty', (x) => x.f.sh?.some((h) => h.s !== x.s && h.k === 'pen' && h.o === 'save')],
-  kid: ['One for the future', 'A teenager scores for you', (x) => evs(x.f, x.s, 'goal').some((e) => e[5] !== 'og' && x.G.players[e[3]].age <= 19)], tenr: ['Perfect ten', 'A player gets a 10.0 rating', (x) => x.f.lu[x.s].some((l) => l[3] >= 10)], top: ['Top of the pile', 'Go top of the table after matchday 5', (x) => x.me.pos === 1 && x.r >= 5],
-  love: ['Hero', 'Get fan support to 90', (x) => x.G.car.fans >= 90], goals: ['Entertainers', 'Win a match with seven or more goals', (x) => x.res === 'W' && x.gf + x.ga >= 7], rob: ['Smash and grab', 'Win with less than half their expected goals', (x) => x.res === 'W' && x.f.st.xg[x.s] < x.f.st.xg[1 - x.s] / 2],
-  // checked at the end of a season
-  obj: ['Job done', 'Meet the board’s target'], euro: ['Passport ready', 'Qualify for Europe'], champ: ['Champions', 'Win the Premier League'], inv: ['Invincible', 'Go a whole 38-match season unbeaten'], hund: ['Centurions', 'Reach 100 points'], escape: ['Great escape', 'Survive after being bottom in the second half of the season'], dyn: ['Dynasty', 'Win the title twice'], vet: ['Part of the furniture', 'Complete five seasons'],
-};
-export const dist = (h) => Math.hypot((h.x - 50) * .68, h.y) * 1.0936;
-function give(G, k, out) { if (!G.car.ach[k]) { G.car.ach[k] = `${seasonName(G)}, matchday ${Math.min(38, G.round - 1)}`; out.push(k); } }
-function checkAch(G, f, s, T, me, op) { const out = [], l = mine(G), x = { G, f, s, T, me, op, l, r: f.r, res: f.rev.res, gf: f.sc[s], ga: f.sc[1 - s], last: (n) => l.slice(-n).map((q) => q.rev.res).join('') }; for (const k in ACH) if (ACH[k][2] && !G.car.ach[k]) { try { if (ACH[k][2](x)) give(G, k, out); } catch { /* not possible with older match records */ } } return out; }
-
-// --- team of the week and other round-ups ---------------------------------------
-export function roundUp(G, r) {
-  const fx = roundFx(G, r).filter((f) => f.lu); if (!fx.length) return null; const pool = [], club = {}; for (const f of fx) f.lu.forEach((l, i) => l.forEach(([id, sl, min, rt]) => { const p = G.players[id]; if (p && min >= 30) { pool.push({ ...p, pos: [sl, ...p.pos.filter((q) => q !== sl)], ovr: rt, rt }); club[id] = i ? f.a : f.h; } }));
-  const xi = autoPick(pool, '4-3-3', (p) => Math.pow(p.rt, 3)), goals = fx.flatMap((f) => f.ev.filter((e) => e[0] === 'goal' && e[6] && e[5] !== 'pen').map((e) => ({ l: e[6], f }))).sort((a, b) => a.l.g - b.l.g); return { xi, club, best: goals[0] || null, star: pool.sort((a, b) => b.rt - a.rt)[0] };
-}
-
-// --- a new season ----------------------------------------------------------------
-const POOL = [{ id: 'WHU', name: 'West Ham United', c1: '#7a263a', c2: '#1bb1e7', std: 'London Stadium' }, { id: 'BUR', name: 'Burnley', c1: '#6c1d45', c2: '#99d6ea', std: 'Turf Moor' }, { id: 'WOL', name: 'Wolverhampton Wanderers', c1: '#fdb913', c2: '#231f20', std: 'Molineux' }];
-const FN = 'Alfie Ben Callum Dan Ellis Finley George Harvey Isaac Jamie Kieran Leo Mason Noah Oscar Reece Sam Theo Tyler Zach Luca Mateo Hugo Emil Jonas Nico Rafael Tiago Yann Idris Kofi Malik Tomas Viktor Andre Elias'.split(' '), LN = 'Ashdown Barlow Cartwright Denby Eastwood Fairclough Garside Holloway Ingham Jessop Kershaw Lockwood Marsden Naylor Ogden Pickles Ramsden Shackleton Thornley Underhill Varley Whitworth Yates Almada Bergqvist Castellan Duarte Eriksen Fontaine Grosso Hartmann Ilves Jankowski Keller Lindgren Moreau Novotny Oliveira Petrov Quintero Rossi Santoro Tavares Vidal Weiss Zeman Adeyemi Boateng Diallo Mensah Traore'.split(' ');
-export function makePlayer(G, pos, ovr, age, r, pot) { const id = (G.nid = (G.nid || 900000) + 1), f = `${pick(r, FN)} ${pick(r, LN)}`, off = { GK: [-50, -22, -34], CB: [-26, -11, 2], RB: [-10, -4, -1], LB: [-10, -4, -1], DM: [-12, 1, -1], CM: [-5, 2, -9], AM: [0, 1, -24], RW: [1, -3, -26], LW: [1, -3, -26], ST: [2, -9, -34] }[pos], n = (k) => clamp(Math.round(ovr + off[k] + r() * 4 - 2), 6, 95); const p = { id, gen: 1, n: `${f[0]}.${f.split(' ')[1]}`, f, nat: 'Created by the game', un: ['nationality'], age, pos: [pos], ovr, att: n(0), mid: n(1), def: n(2), gk: pos === 'GK' ? ovr : 9, sta: 72 + r.int(16), inj: 20 + r.int(22), s: { min: 0, g: 0, a: 0, cs: 0, y: 0, r: 0, rs: 0, rn: 0, mom: 0 }, fit: 100, form: 0, mor: 65 }; p.val = worth(p); p.pot = pot || potential(p); return p; }
-const NEED = ['GK', 'CB', 'CB', 'RB', 'LB', 'DM', 'CM', 'CM', 'RW', 'LW', 'ST', 'GK', 'CB', 'RB', 'LB', 'CM', 'AM', 'ST', 'RW', 'CB', 'DM', 'LW'];
-/** Clubs that would hire you, best first. */
-export function offers(G, sacked) { const c = G.car, T = table(G), me = T.find((t) => t.id === YOU), over = c.exp - me.pos, r = rng(hash(G.seed, 'jobs')), lv = G.order.filter((id) => id !== YOU && T.find((t) => t.id === id).pos < 18).map((id) => [id, teamRating(squadOf(G, id), G.clubs[id].formation)]).sort((a, b) => b[1] - a[1]), at = clamp(c.exp - 1 - Math.round(over * .8) + (sacked ? 5 : 0), 0, lv.length - 1); return lv.map((x, i) => [x[0], Math.abs(i - at) + r() * 3]).sort((a, b) => a[1] - b[1]).slice(0, 3).map((x) => x[0]); }
-export function verdict(G) { const c = G.car, pos = table(G).find((t) => t.id === YOU).pos, down = pos >= 18, met = pos <= c.goal, sacked = !!G.take && !met && c.board < (down ? 40 : 30); return { pos, down, met, sacked, prize: Math.max(8, 95 - pos * 4) + (met ? 15 : 0) }; }
-export function seasonAch(G) { const c = G.car, out = [], T = table(G), me = T.find((t) => t.id === YOU), g = (k) => give(G, k, out); if (c.closed) return []; c.closed = true; if (me.pos <= c.goal) g('obj'); if (me.pos <= 7) g('euro'); if (me.pos === 1) { g('champ'); if (c.hist.some((h) => h.pos === 1)) g('dyn'); } if (me.p === 38 && !me.l) g('inv'); if (me.pts >= 100) g('hund'); if (me.pos < 18 && (G.pos[YOU] || []).slice(19).some((p) => p === 20)) g('escape'); if (c.hist.length >= 4) g('vet'); return out; }
-/** Move on to the next season, optionally taking another club's job. Returns a new game state. */
-export function nextSeason(G0, job) {
-  const v = verdict(G0), S = summary(G0), T = S.T, G = hydrate(JSON.parse(JSON.stringify({ ...G0, init: null, wi: null, live: null }))), c = G.car, r = rng(hash(G.seed, 'summer', c.season)), nm = (id) => (id ? G.players[id].n : ''), notes = [];
-  c.hist.push({ s: seasonName(G), club: G.clubs[YOU].name, badge: { orig: G.clubs[YOU].orig, badge: G.clubs[YOU].badge, c1: G.clubs[YOU].c1, c2: G.clubs[YOU].c2 }, pos: v.pos, pts: T.find((t) => t.id === YOU).pts, met: v.met, champ: G.clubs[T[0].id].name, boot: nm(S.A.boot), bootN: S.A.boot ? G.players[S.A.boot].s.g : 0, poty: nm(S.A.player) }); const oneYear = v.down && !job ? 2 : 1;
-  // 1. everyone gets older; AI players develop, veterans retire
-  const mins = new Map(G.plist.map((p) => [p.id, p.s.min]));
-  for (const p of G.plist) { const mineP = p.c === YOU, played = Math.min(1, mins.get(p.id) / 2200), room = p.pot - p.ovr; p.age += oneYear; let d = 0; if (p.age >= 32) d = -Math.round((p.age - 31) * .45 + r() * 1.2 - .3); else if (room > 0) d = Math.round(room * (mineP ? .08 : .16 + .2 * played) * (.7 + r() * .7)); if (d) uplift(p, d); else p.val = worth(p); p.dev = 0; if (p.age >= 36 && r() < (p.age - 34) * .24 || p.age >= 41 || (p.age > 33 && p.ovr < 66)) { if (p.c === YOU) notes.push(`${p.n} has retired.`); delete G.players[p.id]; } }
-  hydrate(G);
-  // 2. relegation and promotion
-  const down = T.slice(17).map((t) => t.id).filter((id) => id !== YOU || job), pool = (c.pool || (G.gone && !G.take ? [{ id: G.gone.id, name: G.gone.name, c1: G.gone.c1, c2: G.gone.c2, std: G.gone.std, mgr: G.gone.mgr }] : []).concat(POOL));
-  if (c.season === 1) for (const p of G.plist) if (p.c === GONE) p.xo = p.c0;
-  const ups = pool.slice().sort(() => r() - .5).slice(0, down.length);
-  const old = G.clubs[YOU]; let backId = null; if (job) { backId = old.orig || 'MY' + c.season; const N = { ...old, id: backId, you: false, adj: 0, tac: style(backId), mgr: 'New manager' }; delete N.xi; delete N.bench; delete N.orig; G.clubs[backId] = N; for (const p of G.plist) if (p.c === YOU) p.c = backId; G.order = G.order.map((x) => (x === YOU ? backId : x)); const J = G.clubs[job]; delete G.clubs[job]; G.clubs[YOU] = { ...J, id: YOU, you: true, orig: J.badge ? undefined : job, mgr: old.mgr, tac: { ...old.tac }, roles: {}, formation: bestFormation(clubSquad(G, job)), xi: Array(11).fill(null), bench: [], cap: null, pen: null }; for (const p of G.plist) if (p.c === job) p.c = YOU; G.order = G.order.map((x) => (x === job ? YOU : x)); G.take = true; G.maxSq = 36; notes.push(`You leave ${old.name} to take over at ${J.name}.`); }
-  const gone = down.map((id) => (id === YOU ? backId : id)).filter(Boolean); hydrate(G); dirty(G);
-  for (const id of gone) { const k = G.clubs[id]; pool.push({ id, name: k.name, c1: k.c1, c2: k.c2, std: k.std, mgr: k.mgr, badge: k.badge }); for (const p of G.plist) if (p.c === id) { p.c = GONE; p.xo = id; } delete G.clubs[id]; }
-  c.pool = pool.filter((x) => !ups.includes(x));
-  for (const u of ups) { G.clubs[u.id] = { id: u.id, name: u.name, short: u.id, c1: u.c1, c2: u.c2, std: u.std, badge: u.badge, mgr: u.mgr && !/^Vacant/.test(u.mgr) ? u.mgr : 'New manager', adj: 0, tac: style(u.id), formation: '4-3-3' }; for (const p of G.plist) if (p.c === GONE && p.xo === u.id) p.c = u.id; }
-  const slot = gone.slice(); G.order = G.order.map((x) => { const k = slot.indexOf(x); return k >= 0 ? ups[k].id : x; }); hydrate(G); dirty(G);
-  for (const id of G.order) { const k = G.clubs[id]; k.adj = +((id === YOU ? (job || G.take ? (k.adj - (G.lift || 0)) * .5 : 0) + (G.lift || 0) : k.adj * .5)).toFixed(2); if (/^Vacant/.test(k.mgr)) k.mgr = 'New manager'; }
-  // 3. fill gaps: promoted squads, youth players, and any club short of players
-  const add = (id, pos, ovr, age, pot) => { const p = makePlayer(G, pos, Math.round(ovr), age, r, pot); p.c = p.c0 = id; G.players[p.id] = p; return p; };
-  for (const id of G.order) { let sq = Object.values(G.players).filter((p) => p.c === id); const lv = sq.length > 10 ? sq.map((p) => p.ovr).sort((a, b) => b - a).slice(0, 14).reduce((a, b) => a + b, 0) / 14 : 72.5; if (sq.length < 20) for (const pos of NEED) { if (sq.length >= 22) break; if (sq.filter((p) => p.pos[0] === pos).length < NEED.filter((x) => x === pos).length) sq.push(add(id, pos, lv - 1.5 + r() * 4 - (sq.length > 11 ? 3 : 0), 20 + r.int(12))); } const k = counts(sq); for (const [g, ps] of [['GK', ['GK']], ['DEF', ['CB', 'RB', 'LB']], ['MID', ['CM', 'DM']], ['ATT', ['ST', 'RW', 'LW']]]) for (let q = k[g]; q < MIN[g]; q++) sq.push(add(id, pick(r, ps), lv - 4, 19 + r.int(6)));
-    if (id !== YOU) for (let q = sq.length < 24 ? 3 : sq.length < 28 ? 2 : 1; q > 0; q--) sq.push(add(id, pick(r, NEED), 59 + r() * 8, 17 + r.int(2))); if (id === YOU) for (let q = 0; q < 2 && sq.length < G.maxSq; q++) { const p = add(id, pick(r, NEED), 58 + r() * 8, 17, 76 + r.int(15)); sq.push(p); notes.push(`${p.f} (${p.pos[0]}, 17) joins from your academy.`); }
-    if (id !== YOU) for (const p of sq.sort((a, b) => a.ovr - b.ovr)) { if (sq.length <= 32) break; const k2 = counts(sq); if (k2[GROUP[p.pos[0]]] > MIN[GROUP[p.pos[0]]] + 2) { delete G.players[p.id]; sq = sq.filter((x) => x !== p); break; } } }
-  hydrate(G); dirty(G);
-  // 4. fixtures: the same valid schedule with clubs shuffled, moved on a year
-  const ids = G.order.slice().sort(() => r() - .5), o0 = G0.order, m = Object.fromEntries(o0.map((x, i) => [x, ids[i]])), sh = (d, n) => new Date(Date.parse(d.slice(0, 10) + 'T12:00:00Z') + 364 * n * 864e5).toISOString().slice(0, 10) + d.slice(10); G.fx = G0.fx.map((f) => ({ i: f.i, r: f.r, d: sh(f.d, oneYear), h: m[f.h], a: m[f.a] }));
-  c.win = c.win.map((d) => sh(d, oneYear)); c.season++; c.year += oneYear; G.start = 'md1'; G.inherit = true; G.from = 1; G.round = 1; G.over = false; G.moves = []; G.pos = {}; G.seed = hash(G.seed, 'next') % 1e9; G.jan = { state: 'summer', done: [] }; G.gone = G.gone || null; c.closed = false; c.prom = []; c.last = []; c.warned = false; c.fresh = []; c.board = job ? 60 : clamp(Math.round(50 + (c.board - 50) * .5 + (v.met ? 8 : 0)), 35, 80); if (job) c.fans = 58; c.inbox = c.inbox.slice(0, 6);
-  for (const p of G.plist) { p.s = { min: 0, g: 0, a: 0, cs: 0, y: 0, r: 0, rs: 0, rn: 0, mom: 0 }; p.fit = 100; p.form = 0; p.mor = clamp(Math.round(65 + ((p.mor ?? 65) - 65) * .4), 45, 85); delete p.hurt; delete p.sus; }
-  if (G.bank !== null) G.bank = job ? Math.round(clamp((teamRating(squadOf(G, YOU), '4-3-3') - 74) * 9 + 20, 15, 160)) : +(Math.max(0, G.bank) * .5 + v.prize).toFixed(1);
-  if (v.down && !job) { const l = squadOf(G, YOU).slice().sort((a, b) => b.ovr - a.ovr).filter((p) => p.pos[0] !== 'GK'); for (const p of l.slice(0, 2)) if (squadOf(G, YOU).length > 18) { const to = pick(r, G.order.filter((x) => x !== YOU && squadOf(G, x).length < 34)); cash(G, +(p.val * .8).toFixed(1)); move(G, p, to, p.val * .8); notes.push(`${p.n} left for ${G.clubs[to].name} after relegation.`); } notes.unshift(`${G.clubs[YOU].name} spent a year in the Championship and won promotion straight back.`); }
-  for (const id of G.order) G.clubs[id].formation = id === YOU ? G.clubs[YOU].formation : bestFormation(squadOf(G, id)); for (let k = 0; k < 4; k++) aiWindow(G, 'sum' + k, 3);
-  for (const k in G.mg.fam) G.mg.fam[k] = Math.max(20, Math.round(G.mg.fam[k] - (job ? 25 : 10))); G.mg.hab = []; G.mg.tot = 0; G.mg.n = 0;
-  for (const p of G.plist) p.cs = p.c; const y = G.clubs[YOU], sq = squadOf(G, YOU); y.xi = autoPick(sq, y.formation).map((p) => p && p.id); y.bench = pickBench(sq, y.xi.map((x) => G.players[x])).map((p) => p.id); y.cap = null; y.pen = null; tidyTeam(G);
-  G.id = G0.id; G.label = ''; G.news = notes.map((t) => ({ r: 1, t })).concat({ r: 1, t: `Up from the Championship: ${ups.map((u) => u.name).join(', ')}.` }); setGoal(G); mail(G, 'board', { from: 'The board', subj: `Your target for ${seasonName(G)}`, text: `${GOALS[c.goal]}. ${G.bank !== null ? `You have £${G.bank}m to spend. ` : ''}The summer window is open until 1 September.` }); snap(G); return G;
+  for (const q of c.prom.slice()) {
+    const p = G.players[q.p];
+    if (!p || p.c !== YOU) c.prom.splice(c.prom.indexOf(q), 1);
+    else if (p.s.min >= q.min + 60) {
+      mor(p, 8);
+      G.news.push({ r, t: `You kept your promise to ${p.n}.`, k: 'good' });
+      c.prom.splice(c.prom.indexOf(q), 1);
+    } else if (G.round > q.by) {
+      mor(p, -20);
+      team(G, -2);
+      G.news.push({ r, t: `You broke your promise to ${p.n}. The players noticed.`, k: 'bad' });
+      c.prom.splice(c.prom.indexOf(q), 1);
+    }
+  }
+  if (c.board < 32 && !c.warned) {
+    c.warned = true;
+    mail(G, 'board', {
+      from: 'The board',
+      subj: 'A warning',
+      text: 'Results are not good enough. If things have not improved by the end of the season, we will look for a new manager.',
+    });
+  } else if (c.board > 45) c.warned = false;
+  c.fresh = checkAch(G, f, s, T, me, op);
+  inbox(G);
 }
