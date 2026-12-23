@@ -19,6 +19,8 @@ export const kits = (h, a) => {
 const cl = (v, a, b) => Math.max(a, Math.min(b, v));
 const mix = (a, b, t) => a + (b - a) * t;
 const ez = (t) => t * t * (3 - 2 * t);
+/** Metres across from the middle (minus is the side the ball comes from) and out from the goal line. */
+const RUNS = { near: [-3.6, 4.6], mid: [0.4, 3.4], far: [4.6, 5.4], spot: [0, 11], edge: [0, 19], back: [0, 39] };
 const POSN = {
   GK: [50, 4],
   CB: [50, 22, 17],
@@ -283,7 +285,21 @@ export function script(c) {
       const d = 4 + ((i * 3.1) % 8);
       i > 7 ? put(p, 28 + i, 26, 30 + i * 0.8, 23) : put(p, x, d + 1, x + (S.x - x) * 0.25, Math.max(2.2, d - 0.4));
     });
+    // your own routine: everyone runs where you sent him
+    const job = new Map(l.rt || []);
+    const side = bx < 34 ? 1 : -1;
+    const run = {};
     At.forEach((p, i) => {
+      const z = RUNS[job.get(p.id)];
+      if (z) {
+        const n = (run[job.get(p.id)] = (run[job.get(p.id)] || 0) + 1) - 1;
+        const zx = 34 + side * (z[0] + (n % 2 ? 1 : -1) * Math.ceil(n / 2) * 1.5);
+        const zd = z[1] + (n % 3) * 0.9;
+        const back = zd > 30;
+        // a run of a few metres, starting a little further out
+        put(p, back ? zx : zx * 0.8 + 34 * 0.2, back ? zd : zd + 4 + (i % 3) * 0.7, zx, zd);
+        return;
+      }
       const x = 34 + (((i * 3.7) % 14) - 7) * sg;
       const d = 7 + ((i * 2.7) % 8);
       i > 4

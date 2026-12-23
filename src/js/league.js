@@ -26,9 +26,16 @@ import { teamCtx } from './matchday.js';
 import { trainCard, moral } from './careerview.js';
 import { shotsBox } from './viz.js';
 import { posChart, record } from './hub.js';
+import { cupsView } from './cupview.js';
+import { cupName, cupOf } from './cups.js';
+import { setPieceView } from './setview.js';
+import { dressingRoom } from './roomview.js';
 
 A.playerShots = (p) => {
-  const n = A.G.fx.reduce((t, f) => t + (f.sh ? f.sh.filter((h) => h.p === p.id).length : 0), 0);
+  const n = [...A.G.fx, ...(A.G.cups?.fx || [])].reduce(
+    (t, f) => t + (f.sh ? f.sh.filter((h) => h.p === p.id).length : 0),
+    0,
+  );
   return n
     ? `<details class="card" style="margin-top:14px"><summary class="b">Shot map from your matches (${n})</summary><div style="margin-top:12px">${shotsBox('p' + p.id)}</div></details>`
     : '';
@@ -53,6 +60,7 @@ on({
       .slice()
       .sort((a, b) => POS.indexOf(a.pos[0]) - POS.indexOf(b.pos[0]) || b.ovr - a.ovr);
     const t = table(G).find((x) => x.id === id);
+    if (!t) return;
     dialog(
       c.name,
       `<div class="row">${cb(id, 'bdg l')}<div><p>${esc(c.std)}</p><p class="muted">Manager: ${esc(c.mgr)}</p><p class="muted">${t.p ? `${ord(t.pos)}, ${t.pts} points` : 'Season not started'}</p></div></div><ul style="margin-top:14px">${sq.map((p) => `<li class="pl"><span class="ptag">${p.pos[0]}</span><div class="grow">${pbtn(p)}<div class="sm muted">${natAge(p)}${status(p, curRound(G)) ? ` · <span class="bad">${status(p, curRound(G))}</span>` : ''}</div></div>${ovr(p.ovr)}<span class="sm num">${money(p.val)}</span></li>`).join('')}</ul>`,
@@ -97,12 +105,14 @@ export function fixturesView() {
   const m = tab('fxm', 'round');
   const r = +tab('fxr', curRound(G));
   let b;
-  if (m === 'mine') {
-    b = `<div class="card"><ul>${G.fx
+  if (m === 'cups') b = cupsView(G);
+  else if (m === 'mine') {
+    b = `<div class="card"><ul>${[...(G.cups?.fx || []), ...G.fx]
       .filter((f) => f.h === YOU || f.a === YOU)
+      .sort((x, y) => (x.d < y.d ? -1 : 1))
       .map(
         (f) =>
-          `<li class="row" style="gap:6px"><span class="sm muted" style="width:54px">${date(f.d)}</span><ul class="grow">${fxRow(f)}</ul></li>`,
+          `<li class="row" style="gap:6px"><span class="sm muted" style="width:74px">${date(f.d)}${f.cup ? `<br><b>${cupName(cupOf(G, f)).replace(' League', '').replace('Champions', 'Champs')}</b>` : ''}</span><ul class="grow" style="min-width:0">${fxRow(f)}</ul></li>`,
       )
       .join('')}</ul></div>`;
   } else {
@@ -130,6 +140,7 @@ export function fixturesView() {
     [
       ['round', 'By matchday'],
       ['mine', 'Your club'],
+      ['cups', 'Cups'],
     ],
     m,
     'Show',
@@ -193,5 +204,22 @@ export function statsView() {
   }
   return `<div class="stack"><h1>Stats</h1>${tabs('st', Object.entries(L), k)}<div class="card">${b}</div>${k === 'map' ? '<p class="sm muted">Every shot from the matches you have managed. Tap one for details.</p>' : ''}${G.start === 'today' ? '<p class="sm muted">Goals, assists, minutes and cards include each player’s real season up to 21 December. Ratings count only matches played in the game.</p>' : ''}</div>`;
 }
-export const teamView = () =>
-  `<div class="stack"><h1>Your team</h1>${trainCard(A.G)}${editor(teamCtx(A.G))}${A.G.fx.filter((x) => x.rev).length > 2 ? `<details class="card"><summary class="b">Your record with each tactic</summary><div style="margin-top:10px">${record(A.G)}</div></details>` : ''}</div>`;
+export function teamView() {
+  const G = A.G;
+  const k = tab('team', 'team');
+  const body =
+    k === 'set'
+      ? setPieceView(G)
+      : k === 'room'
+        ? dressingRoom(G)
+        : `${trainCard(G)}${editor(teamCtx(G))}${G.fx.filter((x) => x.rev).length > 2 ? `<details class="card"><summary class="b">Your record with each tactic</summary><div style="margin-top:10px">${record(G)}</div></details>` : ''}`;
+  return `<div class="stack"><h1>Your team</h1>${tabs(
+    'team',
+    [
+      ['team', 'Team and tactics'],
+      ['set', 'Set pieces'],
+      ['room', 'Dressing room'],
+    ],
+    k,
+  )}${body}</div>`;
+}

@@ -191,6 +191,9 @@ const V = {
     if (await p.locator('.dop [data-act=call]').count()) {
       await c('.dop [data-act=call]');
       await p.waitForTimeout(300);
+      // a free kick at goal asks for the spot as well
+      if (await p.locator('.aimg').count()) await c('[data-act=call][data-k=own]');
+      await p.waitForTimeout(300);
       if (await p.locator('[data-act=skip]').count()) await c('[data-act=skip]');
       await p.waitForTimeout(200);
     }

@@ -83,6 +83,16 @@ export const ACH = {
     'Win with less than half their expected goals',
     (x) => x.res === 'W' && x.f.st.xg[x.s] < x.f.st.xg[1 - x.s] / 2,
   ],
+  // cup matches and touchline moments, checked by cupAch
+  facup: ['Cup kings', 'Win the FA Cup'],
+  lcup: ['First silverware', 'Win the League Cup'],
+  eurocup: ['Kings of Europe', 'Win a European trophy'],
+  dbl: ['Double', 'Win two cups in one season'],
+  spot12: ['Nerves of steel', 'Win a penalty shootout'],
+  upset: ['Banana skin avoided', 'Beat a club from outside the league in a cup'],
+  bend: ['Right where you said', 'Score a free kick you aimed yourself'],
+  drawn: ['Straight off the drawing board', 'Score from a set piece you designed'],
+  builder: ['Bricks and mortar', 'Finish your first building project'],
   // checked at the end of a season
   obj: ['Job done', 'Meet the board’s target'],
   euro: ['Passport ready', 'Qualify for Europe'],
@@ -130,6 +140,23 @@ export function checkAch(G, f, s, T, me, op) {
       }
     }
   }
+  return out;
+}
+/** After any match of yours: the ones that the league check cannot see. */
+export function moreAch(G, f) {
+  const out = [];
+  const s = f.h === YOU ? 0 : 1;
+  const won = (k) => (G.car.cupsWon || []).filter((x) => k.includes(x.k));
+  const mineSh = (f.sh || []).filter((h) => h.s === s && h.o === 'goal');
+  if (won(['fa']).length) give(G, 'facup', out);
+  if (won(['lc']).length) give(G, 'lcup', out);
+  if (won(['ucl', 'uel', 'uecl']).length) give(G, 'eurocup', out);
+  if ((G.car.cupsWon || []).filter((x) => x.s === G.car.season).length > 1) give(G, 'dbl', out);
+  if (f.pk && f.pk[s] > f.pk[1 - s]) give(G, 'spot12', out);
+  if (f.cup && f.rev?.res === 'W' && G.clubs[s ? f.h : f.a]?.guest) give(G, 'upset', out);
+  if (mineSh.some((h) => h.aim)) give(G, 'bend', out);
+  if (mineSh.some((h) => h.rt) && (G.clubs[YOU].sp?.cor || G.clubs[YOU].sp?.fk)) give(G, 'drawn', out);
+  if (Object.values(G.car.club?.lv || {}).some(Boolean)) give(G, 'builder', out);
   return out;
 }
 // --- team of the week and other round-ups ---------------------------------------

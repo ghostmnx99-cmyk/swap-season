@@ -6,17 +6,31 @@ import { say } from './commentary.js';
 import { sceneLive, playClip } from './clips.js';
 import { decision, verdict } from './dugout.js';
 import { play } from './sound.js';
-import { TALK, slot, step, record, later, stopTimer, finish, scorers, flush, onTop, acesBtn } from './matchview.js';
+import { shootBox } from './shootview.js';
+import {
+  TALK,
+  slot,
+  step,
+  record,
+  later,
+  stopTimer,
+  finish,
+  scorers,
+  flush,
+  onTop,
+  acesBtn,
+  through,
+} from './matchview.js';
 
 const PACE = 55;
 const LATE = 70;
-const part = (min) => (min < 46 ? 0 : min < LATE ? 1 : 2);
-const NAMES = ['First half', 'Second half', 'The last twenty'];
+const part = (min) => (min < 46 ? 0 : min < LATE ? 1 : min < 190 ? 2 : 3);
+const NAMES = ['First half', 'Second half', 'The last twenty', 'Extra time'];
 
 /** One question from the match in each part, and always for penalties. Your assistant answers the rest. */
 function isMine(L) {
   const M = L.M;
-  if (M.pend.mom?.kind === 'pen') return true;
+  if (M.pend.mom?.kind === 'pen' || M.pend.so) return true;
   return !A.G.live.acts.some((x) => x[1] === 'call' && x[2] !== 'auto' && part(x[0]) === part(M.min));
 }
 export function quickTick() {
@@ -28,9 +42,11 @@ export function quickTick() {
     const stop = M.min === 46 || M.min === LATE;
     if (isMine(L) && (!stop || M.pend.mom?.kind === 'pen')) return pause(L);
     record('call', 'auto');
+    if (M.pend) return pause(L);
   }
   const ev = M.ev.slice(n);
   if (M.done) return finish();
+  if (ev.some((e) => e.t === 'et')) return extra(L);
   if (M.min === 46 || M.min === LATE) return takeStock(L);
   const goal = ev.filter((e) => e.t === 'goal').at(-1);
   if (goal) cheer(L, goal);
@@ -57,6 +73,15 @@ function takeStock(L) {
   A.saveNow();
   render();
 }
+/** Level after ninety minutes in a cup tie. */
+function extra(L) {
+  L.paused = true;
+  L.stop = 'et';
+  L.goal = null;
+  play('whistle');
+  A.saveNow();
+  render();
+}
 /** After an answer: show what came of it, then carry on, or stay at the stop. */
 export function quickAfter(ev) {
   const L = A.live;
@@ -64,13 +89,14 @@ export function quickAfter(ev) {
   if (M.done) return finish();
   const goal = ev.filter((e) => e.t === 'goal').at(-1);
   if (goal) cheer(L, goal);
+  if (ev.some((e) => e.t === 'et')) return extra(L);
   L.paused = !!M.pend || !!L.stop || L.stage === 'pre';
   render();
   if (!L.paused) later(1700);
 }
 /** A reloaded match stands where it stood. */
 export function quickResume(L) {
-  L.stop = L.M.min === 46 ? 'ht' : L.M.min === LATE ? 'late' : '';
+  L.stop = L.M.min === 46 ? 'ht' : L.M.min === LATE ? 'late' : L.M.min === 190 ? 'et' : '';
 }
 
 const rows = (L) => {
@@ -79,7 +105,7 @@ const rows = (L) => {
     .map((e, i) => [e, i])
     .filter(
       ([e]) =>
-        ['goal', 'red', 'inj', 'ht', 'ace'].includes(e.t) ||
+        ['goal', 'red', 'inj', 'ht', 'ace', 'et', 'so', 'sk'].includes(e.t) ||
         (e.t === 'call' && !e.au) ||
         (e.l && (e.x >= 0.2 || e.k === 'pen')) ||
         (e.t === 'sub' && e.s === L.s && e.why !== 'inj'),
@@ -117,7 +143,7 @@ function action(L) {
   if (L.stop) {
     const d = M.score[L.s] - M.score[1 - L.s];
     const how = d > 0 ? 'You are in front.' : d < 0 ? 'You are behind.' : 'All square.';
-    return `<div class="card stack"><div class="hd"><h2>${L.stop === 'ht' ? 'Half-time' : 'Twenty to go'}</h2><span class="muted">${how}</span></div>${talk}${M.pend ? decision(L) : L.verdict ? verdict(L.verdict) : ''}<button class="btn p big" ${act('qgo')}>${L.stop === 'ht' ? 'Start the second half' : 'Play to the end'}</button>${tools}</div>`;
+    return `<div class="card stack"><div class="hd"><h2>${{ ht: 'Half-time', late: 'Twenty to go', et: 'Extra time' }[L.stop]}</h2><span class="muted">${how}</span></div>${talk}${M.pend ? decision(L) : L.verdict ? verdict(L.verdict) : ''}<button class="btn p big" ${act('qgo')}>${{ ht: 'Start the second half', late: 'Play to the end', et: 'Start extra time' }[L.stop]}</button>${tools}</div>`;
   }
   if (M.pend) return '';
   const e = L.goal && M.min - L.goal.m < 4 ? L.goal : null;
@@ -132,14 +158,21 @@ export const quickView = (L) =>
 export function quickUpdate(L) {
   if (L.stage === 'end' || !$('#qk-act')) return false;
   const M = L.M;
-  slot('lv-mid', M.score.join('–'));
-  slot('lv-clk', L.stage === 'pre' ? 'Ready' : L.stop === 'ht' ? 'HT' : mn(M.min));
-  $('#lv-pct').style.width = Math.min(100, (M.min / M.end) * 100) + '%';
+  slot(
+    'lv-mid',
+    M.score.join('–') +
+      (M.so ? `<em class="pk">${M.so.k.map((l) => l.reduce((t, x) => t + x, 0)).join('–')} pens</em>` : ''),
+  );
+  slot(
+    'lv-clk',
+    L.stage === 'pre' ? 'Ready' : M.so ? 'Pens' : L.stop === 'ht' ? 'HT' : L.stop === 'et' ? 'ET' : mn(M.min),
+  );
+  $('#lv-pct').style.width = through(M) + '%';
   slot('lv-sc', scorers(M));
   slot('qk-act', action(L));
   slot('qk-mo', M.min > 2 ? onTop(L) : `<p class="muted">${esc(cname(L.f.h))} against ${esc(cname(L.f.a))}.</p>`);
   slot('qk-ev', rows(L));
-  const pop = M.pend && !L.stop ? decision(L) : '';
+  const pop = M.pend?.so ? shootBox(L) : M.pend && !L.stop ? decision(L) : '';
   if (pop && !$('#lv-dec')._h) L.asked = Date.now();
   slot('lv-dec', pop);
   if (pop) $('#lv-dec .dec').focus({ preventScroll: true });

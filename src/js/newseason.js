@@ -19,6 +19,8 @@ import {
 import { GROUP, MIN, counts, teamRating, bestFormation, autoPick, pickBench } from './team.js';
 import { clamp, pick, potential, worth, uplift, GOALS, seasonName, setGoal, mail, cash } from './career.js';
 import { give } from './achievements.js';
+import { europeNext, startCups, NAME } from './cups.js';
+import { level } from './clubhouse.js';
 
 // --- a new season ----------------------------------------------------------------
 const POOL = [
@@ -155,6 +157,14 @@ export function nextSeason(G0, job) {
   const r = rng(hash(G.seed, 'summer', c.season));
   const nm = (id) => (id ? G.players[id].n : '');
   const notes = [];
+  const euq = europeNext(G0);
+  if (job) euq[YOU] = euq[job];
+  if (v.down && !job) delete euq[YOU];
+  G.cups = null;
+  c.feud = [];
+  c.lastXi = [];
+  c.mind = null;
+  if (job) c.club = null;
   c.arc = c.told = c.press = null;
   c.arcNext = 0;
   c.hist.push({
@@ -164,6 +174,7 @@ export function nextSeason(G0, job) {
     pos: v.pos,
     pts: T.find((t) => t.id === YOU).pts,
     met: v.met,
+    cups: (c.cupsWon || []).filter((x) => x.s === c.season).map((x) => NAME[x.k]),
     champ: G.clubs[T[0].id].name,
     boot: nm(S.A.boot),
     bootN: S.A.boot ? G.players[S.A.boot].s.g : 0,
@@ -323,7 +334,7 @@ export function nextSeason(G0, job) {
     }
     if (id === YOU) {
       for (let q = 0; q < 2 && sq.length < G.maxSq; q++) {
-        const p = add(id, pick(r, NEED), 58 + r() * 8, 17, 76 + r.int(15));
+        const p = add(id, pick(r, NEED), 58 + r() * 8 + level(G, 'sct') * 0.8, 17, 76 + r.int(15) + level(G, 'sct'));
         sq.push(p);
         notes.push(`${p.f} (${p.pos[0]}, 17) joins from your academy.`);
       }
@@ -431,6 +442,11 @@ export function nextSeason(G0, job) {
   });
   G.ch = { now: null, hist: G.ch?.hist || [], aces: G.ch?.aces || [], offer: null };
   openChapter(G);
+  G.euq = euq;
+  startCups(G);
+  if (euq[YOU]) {
+    G.news.push({ r: 1, t: `You are in the ${NAME[euq[YOU]]} this season.`, k: 'good' });
+  }
   snap(G);
   return G;
 }

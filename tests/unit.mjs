@@ -37,6 +37,15 @@ import { ARCS, arcNow, pickArc, pressAfter, backPage } from '../src/js/arcs.js';
 import { goalText, progress, takeReward, PAY } from '../src/js/chapters.js';
 import { autoRound, digest, ORDERS } from '../src/js/autopilot.js';
 import { MISSIONS, daily, stage, starsFor } from '../src/js/rescue.js';
+import * as Cups from '../src/js/cups.js';
+import { isGuest } from '../src/js/guests.js';
+import { ready, rate, routine, setup, chanceAt, strike, ORDER } from '../src/js/setplay.js';
+import { build, buildCheck, house, level, houseRound, shift } from '../src/js/clubhouse.js';
+import { nudge, peek, friendPrice, rivalLift, RIVAL_EV } from '../src/js/rivals.js';
+import { mates, unity, ROOM_EV, feuds, saidGoodbye } from '../src/js/room.js';
+import { restTeam } from '../src/js/autopilot.js';
+import { rng } from '../src/js/rng.js';
+import { squadOf } from '../src/js/season.js';
 let n = 0;
 const t = (name, f) => {
   f();
@@ -612,5 +621,252 @@ t('momentum: a shot or goal always tips the graph towards the side that had it',
   assert(at([], [{ m: 31, s: 1 }])[30] <= -0.7, 'own goals count too');
   assert(at([{ m: 31, s: 1, g: 0.3, o: 'goal' }], [{ m: 31, s: 1 }])[33] < 0, 'and it lasts');
   assert(Math.max(...at(Array.from({ length: 50 }, (_, i) => ({ m: i + 1, s: 0, g: 0.5, o: 'save' })))) <= 1);
+});
+const take = (id, seed = 1, o = {}) =>
+  newGame({ data: D, take: true, removed: id, start: 'md1', mode: 'budget', seed, club: { mgr: 'You' }, ...o });
+const euroSeason = take('ARS', 4);
+while (!euroSeason.over) playRound(euroSeason);
+t('cups: every cup is played to the end beside a normal league season', () => {
+  const G = euroSeason;
+  assert.deepEqual(audit(G), []);
+  assert.equal(G.fx.length, 380);
+  const l = Cups.comps(G);
+  assert.equal(l.length, 3);
+  for (const c of l) {
+    assert(c.win, Cups.cupName(c));
+    c.hist.forEach((L, i) => {
+      const ids = L.flatMap((x) => x.slice(0, 2));
+      assert.equal(new Set(ids).size, ids.length, 'a club plays once a round');
+      const left = Cups.PLAN[c.k][i][2];
+      if (left) assert.equal(ids.length, left);
+    });
+    assert.equal(Cups.rowWinner(c.hist.at(-1)[0]), c.win);
+  }
+  assert(G.cups.fx.length >= 8);
+  for (const f of G.cups.fx) {
+    assert(f.sc && f.done);
+    if (f.ko) assert([f.h, f.a].includes(f.win));
+    if (f.ko && f.sc[0] === f.sc[1]) assert(f.pk && f.pk[0] !== f.pk[1]);
+    else assert(!f.pk);
+  }
+  const lu = G.cups.eu.hist.slice(0, 6).flat();
+  assert.equal(new Set(lu.map((x) => x.slice(0, 2).sort().join())).size, 72, 'nobody meets twice in the league phase');
+});
+t('cups: visitors are never stored in a save or sold, and come back the same', () => {
+  const G = euroSeason;
+  const f = G.cups.fx.find((x) => isGuest(x.h === YOU ? x.a : x.h));
+  const id = f.h === YOU ? f.a : f.h;
+  const N = importText(exportText(G));
+  assert(!Object.keys(N.players).some((x) => +x >= 700000));
+  assert(!Object.keys(N.clubs).some(isGuest));
+  assert(!N.plist.some((p) => p.guest));
+  assert.deepEqual(
+    squadOf(N, id).map((p) => [p.id, p.n, p.ovr]),
+    squadOf(G, id).map((p) => [p.id, p.n, p.ovr]),
+  );
+  assert(buyCheck(N, squadOf(N, id)[0]));
+  assert.equal(table(N).length, 20);
+});
+t('Europe: real places in the first season, then earned by the table and the cups', () => {
+  assert.equal(take('BRE').euq[YOU], undefined);
+  assert.equal(take('CRY').cups.eu.eu, 'uel');
+  assert.equal(take('BRE').cups.eu, undefined);
+  const q = Cups.europeNext(euroSeason);
+  const T = table(euroSeason);
+  for (const x of T.slice(0, 4)) assert.equal(q[x.id], 'ucl');
+  const N = nextSeason(importText(exportText(euroSeason)));
+  assert.equal(!!N.cups.eu, !!q[YOU]);
+  assert.equal(
+    N.cups.fx.every((f) => !f.sc),
+    true,
+  );
+  while (!N.over) playRound(N);
+  assert.deepEqual(audit(N), []);
+});
+/** Play one of your matches the way the screen does, noting every answer. */
+const live = (G, f, pick) => {
+  const M = buildMatch(G, f);
+  const acts = [];
+  M.ask = M.mg.i;
+  while (!M.done) {
+    if (!M.pend) {
+      M.step();
+      continue;
+    }
+    const a = pick(M);
+    acts.push([M.min, ...a]);
+    if (a[0] === 'so') M.penaltyKick(a[1]);
+    else M.choose(a[1], a[2]);
+  }
+  return { M, acts };
+};
+const replay = (G, f, acts) => {
+  const M = buildMatch(G, f);
+  const q = acts.slice();
+  M.ask = M.mg.i;
+  while (!M.done) {
+    while (q.length && q[0][0] === M.min && !M.done) {
+      const [, k, a, b] = q.shift();
+      if (k === 'so') M.penaltyKick(a);
+      else M.choose(a, b);
+    }
+    if (!M.done) M.step();
+  }
+  return M;
+};
+const answer1 = (M) => {
+  if (M.pend.so === 'order') return ['so', M.s[M.mg.i].on.slice(3, 8).map((o) => o.p.id)];
+  if (M.pend.so) return ['so', 'LCR'[M.min % 3]];
+  const k = M.pend.mom.opts.findIndex((o) => o.aim);
+  return k >= 0 ? ['call', k, [0.8, 0.85]] : ['call', M.min % M.pend.mom.opts.length];
+};
+t('cup ties: extra time, shootouts and aimed free kicks replay exactly', () => {
+  let et = 0;
+  let pk = 0;
+  let aim = 0;
+  for (let s = 1; s < 60 && !(et > 2 && pk > 2 && aim > 2); s++) {
+    const G = take('ARS', s);
+    const f = { ...G.cups.fx[0], ko: 1 };
+    const { M, acts } = live(G, f, answer1);
+    const r = M.record();
+    if (r.et) {
+      et++;
+      assert.equal(M.mo.length, r.et + 30);
+      assert(M.ev.every((e) => e.m <= r.et || e.m >= 190));
+    }
+    if (r.pk) {
+      pk++;
+      const n2 = [0, 1].map((i) => r.so.filter((x) => x[0] === i));
+      assert.deepEqual(
+        r.pk,
+        n2.map((l) => l.filter((x) => x[2]).length),
+      );
+      assert(Math.abs(n2[0].length - n2[1].length) <= 1);
+      assert(!M.sh.some((h) => M.ev.some((e) => e.t === 'sk' && e.l === h)), 'shootout kicks are not shots');
+      if (M.mg.i === 0 || M.mg.i === 1) {
+        const mine = n2[M.mg.i].slice(0, 5).map((x) => x[1]);
+        assert.deepEqual(mine, acts.find((a) => Array.isArray(a[2]))[2].slice(0, mine.length));
+      }
+    } else assert.notEqual(r.sc[0], r.sc[1]);
+    if (acts.some((a) => a[1] === 'call' && a[3])) {
+      aim++;
+      assert(M.calls.some((c) => c.aim && c.where));
+    }
+    const R = replay(G, f, acts);
+    assert.equal(JSON.stringify([R.record(), R.calls]), JSON.stringify([r, M.calls]));
+  }
+  assert(et > 2 && pk > 2 && aim > 2, [et, pk, aim].join());
+});
+t('free-kick aim: the odds shown are the odds you get, and the taker matters', () => {
+  const by = D.players.filter((p) => p.pos[0] !== 'GK').sort((a, b) => b.mid + b.att - a.mid - a.att);
+  const r = rng(5);
+  const at = [];
+  for (const tk of [by[0], by[260]]) {
+    const q = setup(44, false);
+    const x = chanceAt(0.8, 0.9, tk, q, 80);
+    let g = 0;
+    for (let i = 0; i < 20000; i++) g += strike(0.8, 0.9, tk, q, 80, r).o === 'goal';
+    assert(Math.abs(g / 20000 - x) < 0.02, `${g / 20000} against ${x}`);
+    at.push(x);
+    assert(x < 0.35);
+    assert(chanceAt(0, 0.4, tk, q, 80) < x, 'straight at the goalkeeper is worse');
+  }
+  assert(at[0] > at[1]);
+});
+t('set pieces: ready-made routines beat no plan, and leaving nobody back is a risk', () => {
+  const G = take('ARS');
+  const ps = G.clubs[YOU].xi.map((id) => G.players[id]);
+  const tk = routine(null, 'cor', ps).tk;
+  for (const k of ['near', 'crowd', 'far', 'edge']) {
+    const q = ready(k, ps, tk.id);
+    assert(Object.values(q.p).every((z) => ORDER.includes(z)));
+    const v = rate(routine({ cor: { tk: tk.id, ...q } }, 'cor', ps), ps);
+    assert(v.x > 0.05 && v.x <= 0.24 && !v.risk, `${k} ${v.x}`);
+    assert(rate(routine({ cor: { tk: tk.id, ...q } }, 'cor', ps), ps, 6).x < v.x, 'they learn it');
+  }
+  const all = Object.fromEntries(ps.map((p) => [p.id, 'mid']));
+  assert(rate({ to: 'mid', p: all, tk }, ps).risk > 0);
+  assert.equal(rate({ to: 'far', p: all, tk }, ps).who, null);
+});
+t('building the club: costs money, takes time, one job at a time', () => {
+  const G = take('BHA');
+  const h = house(G);
+  assert.equal(build(G, 'med'), '');
+  assert.equal(h.fund, 3);
+  assert(buildCheck(G, 'std'));
+  const f = G.fx.find((x) => x.a === YOU);
+  for (let i = 0; i < 3; i++) houseRound(G, f);
+  assert.equal(level(G, 'med'), 1);
+  assert.equal(h.job, null);
+  const b = G.bank;
+  assert(shift(G, 10));
+  assert.equal(G.bank, +(b - 10).toFixed(1));
+  assert(!shift(G, -500));
+});
+t('rival managers remember, and every answer to them works', () => {
+  const G = take('BHA');
+  nudge(G, 'ARS', -60);
+  assert(friendPrice(G, 'ARS') > 1 && rivalLift(G, 'ARS') > 0);
+  nudge(G, 'ARS', 130);
+  assert(friendPrice(G, 'ARS') < 1 && rivalLift(G, 'ARS') === 0);
+  G.clubs.ARS.mgr = 'Someone new';
+  assert.equal(peek(G, 'ARS').v, 0, 'a new manager has no history');
+  const p = squadOf(G, YOU)[0];
+  for (const k in RIVAL_EV) {
+    for (const [, go] of RIVAL_EV[k].opts) assert(go(G, { p: p.id, o: 'CHE', id: 'x' }));
+  }
+});
+t('dressing room: friends go both ways, rows hurt, and a sale upsets his friends', () => {
+  const G = take('BHA');
+  const m = mates(G);
+  for (const [id, l] of m) for (const x of l) assert(m.get(x).includes(id) && x !== id);
+  const [a, b] = G.clubs[YOU].xi;
+  const v = unity(G);
+  G.car.feud = [{ a, b, w: 'music', r: 1, until: 9 }];
+  assert.equal(feuds(G).length, 1);
+  assert(unity(G) < v);
+  for (const k in ROOM_EV) {
+    for (const [, go] of ROOM_EV[k].opts) assert(go(G, { p: a, p2: b, id: 'y' }));
+  }
+  const [id, l] = [...m].find((x) => x[1].length);
+  const was = G.players[l[0]].mor;
+  saidGoodbye(G, G.players[id], l);
+  assert(G.players[l[0]].mor < was);
+});
+t('resting players for a cup tie never changes your usual team', () => {
+  const G = take('ARS', 3);
+  while (G.round < 5) playRound(G);
+  const T = G.clubs[YOU];
+  const xi = T.xi.slice();
+  assert(restTeam(G));
+  assert(T.xi.join() !== xi.join());
+  const f = Cups.dueCup(G);
+  Cups.cupTick(G);
+  assert(f.sc);
+  assert.equal(T.keep, undefined);
+  assert.deepEqual(new Set(T.xi), new Set(xi));
+});
+t('old saves join only the cups that have not started, and a match under way is left alone', () => {
+  for (const v of [1, 2, 3, 4]) {
+    const G = importText(fs.readFileSync(new URL(`fixtures/save-v${v}.json`, import.meta.url), 'utf8'));
+    if (!G.car || G.over) continue;
+    for (const f of G.cups.fx) assert(f.r >= G.round, `v${v}`);
+    assert(!G.cups.eu);
+    while (!G.over) playRound(G);
+    assert.deepEqual(audit(G), []);
+  }
+});
+t('no two screens use the same name for a button', () => {
+  const dir = new URL('../src/js/', import.meta.url);
+  const seen = {};
+  for (const f of fs.readdirSync(dir)) {
+    const src = fs.readFileSync(new URL(f, dir), 'utf8');
+    for (const m of src.matchAll(/^on\(\{\n([\s\S]*?)^\}\);/gm)) {
+      for (const [, k] of m[1].matchAll(/^ {2}(?:'([^']+)'|(\w+)): /gm)) if (k) (seen[k] ||= []).push(f);
+      for (const [, k] of m[1].matchAll(/^ {2}(\w+)(?::|,$)/gm)) (seen[k] ||= []).push(f);
+    }
+  }
+  assert(Object.keys(seen).length > 80);
+  for (const k in seen) assert.equal(seen[k].length, 1, `${k}: ${seen[k]}`);
 });
 console.log(`${n} tests passed`);

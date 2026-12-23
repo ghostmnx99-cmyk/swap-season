@@ -7,16 +7,18 @@ import { rng } from './rng.js';
 import { strength, xgoals, FORMATIONS, fit, GROUP, autoPick } from './team.js';
 import { view, outlook, influence, familiarity, GROUPS } from './control.js';
 import { LIVE } from './aces.js';
-import { MOMENTS, SLOTS, worth, penalty } from './moments.js';
+import { MOMENTS, SLOTS, worth, penalty, calm } from './moments.js';
 import { INCIDENTS, STAGES, AMBIENT, YD, hurt, ten, longShot, longOdds } from './incidents.js';
 import { has } from './traits.js';
+import { routine, rate, shotAt, setup, chanceAt, strike, spotName } from './setplay.js';
 const SHOOT = { GK: 0, CB: 0.35, RB: 0.4, LB: 0.4, DM: 0.5, CM: 0.85, AM: 1.5, RW: 1.75, LW: 1.75, ST: 2.45 };
 const MAKE = { GK: 0.05, CB: 0.25, RB: 0.95, LB: 0.95, DM: 0.7, CM: 1.25, AM: 1.9, RW: 1.8, LW: 1.8, ST: 0.95 };
 const FOUL = { GK: 0.15, CB: 1.2, RB: 1.15, LB: 1.15, DM: 1.5, CM: 1.1, AM: 0.7, RW: 0.7, LW: 0.7, ST: 0.75 };
 export class Match {
   /** side: {id, name, xi:[player], bench:[player], formation, tac, cap, pen, adj, form, autoSubs} */
-  constructor(home, away, r, r2, mg) {
+  constructor(home, away, r, r2, mg, { ko = false } = {}) {
     this.mg = mg || null;
+    this.ko = ko; // a cup tie: somebody has to win
     this.r = r;
     this.r2 = r2 || rng(7);
     this.sh = [];
@@ -68,6 +70,7 @@ export class Match {
       this.slots = (mg.life ? STAGES : SLOTS).map(([a, b, k]) => [a + mg.r.int(b - a + 1), k]);
       this.used = [];
       this.last = '';
+      this.routines = [];
     }
     // a crowd favourite in the starting team lifts the home side
     if (mg?.life && this.s[0].on.some((o) => o.p && has(o.p, 'fans'))) this.s[0].adj = (this.s[0].adj || 0) + 0.3;
@@ -143,7 +146,8 @@ export class Match {
     this.str = V.map((v) => v.str);
     this.out = outlook(V[0], V[1], true, h.form || 0, a.form || 0);
     const cut = 0.87;
-    const own = (k) => cut * (this.mg.life && k === i ? 0.905 : 1);
+    // your designed set pieces are played as chances of their own, so the general rate gives way to them
+    const own = (k) => cut * (this.mg.life && k === i ? (this.mg.pro ? 0.856 : 0.905) : 1);
     this.lam = [
       (this.out.x * own(0) * ten(h)) / Math.pow(0.84, a.red),
       (this.out.y * own(1) * ten(a)) / Math.pow(0.84, h.red),
@@ -220,7 +224,7 @@ export class Match {
     return true;
   }
   /** Answer the waiting decision with option k, or 'auto' for the assistant. */
-  choose(k) {
+  choose(k, spot) {
     const q = this.pend?.mom;
     if (!q) return false;
     const m = this.mg;
@@ -233,6 +237,8 @@ export class Match {
     if (!o) return false;
     this.pend = null;
     const e = o.eff;
+    const aim = spot && o.aim ? this.aimAt(o.aim, spot) : null;
+    if (aim) e.shot.x = aim.x;
     const W = q.opts.map((z) => (z.eff.pen ? (z.eff.pen.s === i ? 1 : -1) * z.eff.pen.x : worth(z, i)));
     const avg = W.reduce((a, b) => a + b, 0) / W.length;
     const mx = Math.max(...W);
@@ -249,6 +255,8 @@ export class Match {
       x: q.opts.map((z) => (z.eff.pen ? z.eff.pen.x : z.eff.shot ? z.eff.shot.x : null)),
     };
     if (au) call.au = 1;
+    if (aim) call.aim = [spot[0], spot[1]];
+    if (o.rt) this.routines.push(o.rt);
     this.calls.push(call);
     if (!e.mod) this.infl.calls += W[k] - avg;
     this.add({ t: 'call', s: i, k: q.kind, o: o.t, g, ti: q.title, au });
@@ -283,14 +291,15 @@ export class Match {
     }
     if (e.card) this.card(i, e.card);
     if (e.pen) this.spot(e.pen);
-    if (e.shot) {
+    if (e.shot && aim) {
+      const h = this.hitIt(e.shot, aim);
+      call.off = h.off;
+      call.where = spotName(h.x, h.z);
+    } else if (e.shot) {
       const a = this.aimed(e.shot);
       if (e.then && a !== 'goal') this.aimed(e.then.shot);
     }
-    if (this.late) {
-      this.done = true;
-      this.finish();
-    }
+    if (this.late) this.whistle();
     call.r =
       this.ev
         .slice(n0 + 1)
@@ -303,6 +312,169 @@ export class Match {
   chance(i, x) {
     const s = this.s[i];
     return Math.min(0.96, x * Math.max(0.55, Math.min(1.5, 1 + 0.3 * (s.xg - (s.gl || 0)))));
+  }
+  /** A direct free kick with a chosen spot: the real chance, given the taker, the wall and the goalkeeper. */
+  aimAt(a, [gx, gz]) {
+    const s = this.s[this.mg.i];
+    const tk = s.on.find((z) => z.p.id === a.p).p;
+    const g = this.s[1 - this.mg.i].on.find((z) => z.slot === 'GK');
+    const q = setup(a.x, a.open);
+    return { gx, gz, tk, q, gk: g ? g.p.gk : 40, x: +chanceAt(gx, gz, tk, q, g ? g.p.gk : 40).toFixed(3) };
+  }
+  hitIt(q, a) {
+    const s = this.s[q.s];
+    const o = s.on.find((z) => z.p.id === q.p);
+    const h = strike(a.gx, a.gz, a.tk, a.q, a.gk, this.mg.r);
+    this.at = { ...q.at, hit: h, aim: [a.gx, a.gz] };
+    this.settle(q.s, o, null, q.x, false, h.o === 'goal', h.o === 'goal' || h.o === 'save');
+    this.at = null;
+    return h;
+  }
+  /** Your own corner or wide free kick, played the way you drew it. */
+  setPiece(i) {
+    const r = this.mg.r;
+    const s = this.s[i];
+    const kind = r() < 0.66 ? 'cor' : 'fk';
+    const ps = s.on.map((o) => o.p);
+    const rt = routine(this.mg.sp, kind, ps);
+    const v = rate(rt, ps, this.seenRt(kind + rt.to));
+    if (!v.who) return;
+    this.routines.push(kind + rt.to);
+    const at = shotAt(rt, kind, r() < 0.5);
+    this.aimed({ s: i, p: v.who.id, a: rt.tk.id, x: v.x, at });
+    if (v.risk && r() < v.risk * 1.6) {
+      // too few stayed at home
+      const j = 1 - i;
+      const o = this.s[j].on.filter((z) => z.slot !== 'GK').sort((a, b) => b.p.att - a.p.att)[0];
+      if (o) {
+        this.aimed({ s: j, p: o.p.id, a: null, x: 0.2, at: { x: 48, y: 14, b: 'r', ax: null, ay: null, k: 'break' } });
+      }
+    }
+  }
+  seenRt(k) {
+    return (this.mg.rt || []).filter((x) => x === k).length + this.routines.filter((x) => x === k).length;
+  }
+  /** The ninety minutes are up. A level cup tie goes to extra time, and then to penalties. */
+  whistle() {
+    if (this.ko && this.score[0] === this.score[1]) {
+      if (!this.et) {
+        this.et = this.mo.length;
+        // extra time has its own numbers, so 91 is never confused with stoppage time: 191 is shown as 91
+        this.min = 190;
+        this.end = 220;
+        this.late = false;
+        for (const s of this.s) {
+          s.boost = 0;
+          s.boostK = '';
+          s.cardMul = 1;
+          s.shoutOk = 0;
+        }
+        if (this.mg) {
+          this.slots.push([203 + this.mg.r.int(9), ['tired', 'corner', 'freekick', 'long', 'breakaway']]);
+          this.used = this.used.filter((k) => !['tired', 'corner', 'freekick', 'long', 'breakaway'].includes(k));
+          this.last = '';
+        }
+        this.recalc();
+        this.add({ t: 'et' });
+        return;
+      }
+      if (!this.so) return this.shootout();
+      if (!this.pk) return;
+    }
+    this.done = true;
+    this.finish();
+  }
+  /** Penalties. You name your five, choose where each one goes, and choose which way your goalkeeper dives. */
+  shootout() {
+    const r = this.mg ? this.mg.r : this.r;
+    this.so = { k: [[], []], f: r.int(2), order: this.s.map((s) => this.nerve(s).map((o) => o.p.id)) };
+    this.late = false;
+    this.add({ t: 'so' });
+    if (this.ask !== null && this.mg) this.pend = { so: 'order', i: this.mg.i };
+    else this.nextKick();
+  }
+  nerve(s) {
+    const v = (o) => (o.slot === 'GK' ? 0 : calm(o.p) + (o.e - 60) * 0.08);
+    return s.on.slice().sort((a, b) => v(b) - v(a));
+  }
+  /** Chance that a taker hits the target, before the goalkeeper is asked. */
+  sure(o) {
+    return Math.max(0.78, Math.min(0.97, 0.915 + (calm(o.p) - 78) * 0.0035 - (o.e < 50 ? 0.03 : 0)));
+  }
+  nextKick() {
+    const S = this.so;
+    for (;;) {
+      const [a, b] = S.k.map((l) => l.reduce((t, x) => t + x, 0));
+      const [m, n] = S.k.map((l) => l.length);
+      const out = m > 5 || n > 5 ? m === n && a !== b : a > b + 5 - n || b > a + 5 - m;
+      if (out || m + n > 60) {
+        this.pk = a === b ? [a + 1, b] : [a, b];
+        this.pend = null;
+        return this.whistle();
+      }
+      const i = m === n ? S.f : 1 - S.f;
+      const l = S.order[i];
+      const o = this.s[i].on.find((z) => z.p.id === l[S.k[i].length % l.length]);
+      this.pend = { so: 'kick', i, p: o.p.id };
+      if (this.ask !== null && this.mg) return;
+      this.kick('auto');
+    }
+  }
+  /** One answer in a shootout: your order of takers, or a direction. */
+  penaltyKick(v) {
+    const q = this.pend;
+    if (!q?.so) return false;
+    if (q.so === 'order') {
+      if (Array.isArray(v)) {
+        const l = this.so.order[q.i];
+        const five = v.filter((id) => l.includes(id));
+        this.so.order[q.i] = [...five, ...l.filter((id) => !five.includes(id))];
+      }
+      this.pend = null;
+      this.nextKick();
+      return true;
+    }
+    const e = this.kick(v);
+    this.nextKick();
+    return e;
+  }
+  kick(dir) {
+    const q = this.pend;
+    const r = this.mg ? this.mg.r : this.r;
+    const i = q.i;
+    const o = this.s[i].on.find((z) => z.p.id === q.p);
+    const g = this.s[1 - i].on.find((z) => z.slot === 'GK');
+    const mine = this.mg && i === this.mg.i;
+    const fav = 'LCR'[o.p.id % 7 < 3 ? 0 : o.p.id % 7 < 6 ? 2 : 1];
+    const any = (l, c) => ((u) => (u < l ? 'L' : u < l + c ? 'C' : 'R'))(r());
+    const his = () => (r() < 0.5 ? fav : any(0.42, 0.16));
+    const auto = dir === 'auto';
+    const kick = mine && !auto ? dir : his();
+    const dive = mine || auto ? any(0.42, 0.14) : dir;
+    const on = r() < this.sure(o) + (kick === 'C' ? 0.04 : 0);
+    const held = kick === dive && r() < (kick === 'C' ? 0.82 : 0.56) + ((g?.p.gk ?? 40) - 80) * 0.008;
+    const ok = on && !held;
+    this.pend = null;
+    this.so.k[i].push(ok ? 1 : 0);
+    const l = this.locate(i, o, null, 0.76, true, ok ? 'goal' : on ? 'save' : 'miss');
+    this.sh.pop();
+    const c = { L: -1, C: 0, R: 1 }[kick];
+    if (on) {
+      l.gx = +(c * (0.52 + r() * 0.3) + (c ? 0 : (r() - 0.5) * 0.2)).toFixed(2);
+      l.gz = +(0.1 + r() * 0.6).toFixed(2);
+    } else if (l.o !== 'over' && c) l.gx = Math.abs(l.gx) * c;
+    l.dive = dive;
+    return this.add({
+      t: 'sk',
+      s: i,
+      p: o.p.id,
+      g: g?.p.id,
+      k: 'pen',
+      x: 0.76,
+      ok,
+      l,
+      so: this.so.k.map((z) => z.reduce((t, x) => t + x, 0)),
+    });
   }
   /** A shot set up by a decision, at a known place. */
   aimed(q) {
@@ -465,7 +637,12 @@ export class Match {
     let gx = (r() * 2 - 1) * 0.92;
     let gz = r() < 0.62 ? 0.04 + r() * 0.4 : 0.4 + r() * 0.52;
     let how = out;
-    if (out === 'save') {
+    if (at?.hit) {
+      const h = at.hit;
+      gx = h.x;
+      gz = h.z;
+      how = h.o;
+    } else if (out === 'save') {
       gx *= 0.75;
       gz *= 0.85;
     } else if (out === 'miss') {
@@ -495,6 +672,8 @@ export class Match {
     };
     if (pen) l.k = 'pen';
     else if (at) l.k = at.k;
+    if (at?.rt) l.rt = at.rt;
+    if (at?.aim) l.aim = at.aim;
     this.sh.push(l);
     return l;
   }
@@ -503,6 +682,7 @@ export class Match {
     const q = this.pend;
     if (!q) return false;
     if (q.mom) return this.choose('auto');
+    if (q.so) return this.penaltyKick(dir);
     this.pend = null;
     const r = this.r2;
     const i = q.i;
@@ -530,10 +710,7 @@ export class Match {
       }
       e.l.dive = dive;
     }
-    if (this.late) {
-      this.done = true;
-      this.finish();
-    }
+    if (this.late) this.whistle();
     return e;
   }
   add(e) {
@@ -855,12 +1032,12 @@ export class Match {
       const k = this.mods.length;
       this.mods = this.mods.filter((q) => q.end > m);
       if (k !== this.mods.length) this.recalc();
-      for (const g in GROUPS) this.infl[g] += (this.now[g] * 0.87) / this.end;
+      for (const g in GROUPS) this.infl[g] += (this.now[g] * 0.87) / (this.et ? 94 : this.end);
     }
     const x0 = this.s[0].xg;
     const x1 = this.s[1].xg;
     const late = m > 75 ? 1.16 : m <= 15 ? 0.82 : 1;
-    const norm = 1 / (this.end * 0.996);
+    const norm = 1 / ((this.et ? 94 : this.end) * 0.996);
     for (let i = 0; i < 2; i++) {
       const s = this.s[i];
       const w = 1;
@@ -875,8 +1052,17 @@ export class Match {
       ) {
         this.book(i);
       }
-      if (r() < (this.mg?.life ? 0.4 : 0.125) * norm * (1 + 0.12 * (s.tac.press - 1))) this.injury(i);
+      if (
+        r() <
+        (this.mg?.life ? 0.4 : 0.125) *
+          (this.mg?.pro && i === this.mg.i ? this.mg.med : 1) *
+          norm *
+          (1 + 0.12 * (s.tac.press - 1))
+      ) {
+        this.injury(i);
+      }
       if (this.mg?.life && this.mg.r() < this.longRate(i) * norm) this.long(i);
+      if (this.mg?.pro && i === this.mg.i && !this.pend && this.mg.r() < 0.85 * norm) this.setPiece(i);
       if (r() < 10.5 * norm) s.fouls++;
       const drain = 0.3 * (1 + 0.16 * (s.tac.press - 1) + 0.06 * (s.tac.tempo - 1) + 0.03 * s.tac.ment);
       const mine = this.mg?.i === i;
@@ -937,16 +1123,15 @@ export class Match {
       this.add({ t: 'amb', k: this.mg.r.int(AMBIENT.length) });
     }
     if (this.pend) this.late = m >= this.end;
-    else if (m >= this.end) {
-      this.done = true;
-      this.finish();
-    }
+    else if (m >= this.end) this.whistle();
     return this.ev.slice(n0);
   }
   run() {
     this.ask = null;
-    if (this.pend) this.penalty('auto');
-    while (!this.done) this.step();
+    while (!this.done) {
+      if (this.pend) this.penalty('auto');
+      else this.step();
+    }
     return this;
   }
   finish() {
@@ -975,7 +1160,7 @@ export class Match {
           mom = id;
         }
       }
-      s.possPct = Math.round(s.poss / this.end);
+      s.possPct = Math.round(s.poss / Math.max(1, this.mo.length));
       s.xg = +s.xg.toFixed(2);
     });
     this.s[1].possPct = 100 - this.s[0].possPct;
@@ -987,6 +1172,8 @@ export class Match {
     const pick = (k) => [s[0][k], s[1][k]];
     return {
       sc: this.score.slice(),
+      ...(this.et ? { et: this.et } : {}),
+      ...(this.pk ? { pk: this.pk, so: this.ev.filter((e) => e.t === 'sk').map((e) => [e.s, e.p, e.ok ? 1 : 0]) } : {}),
       st: {
         poss: pick('possPct'),
         sh: pick('shots'),
@@ -1002,7 +1189,7 @@ export class Match {
         .filter((e) => ['goal', 'yel', 'red', 'inj', 'sub'].includes(e.t))
         .map((e) => [
           e.t,
-          Math.min(e.m, 90) === 90 && e.m > 90 ? 90 + (e.m - 90) / 100 : e.m,
+          e.m > 90 && e.m < 190 ? 90 + (e.m - 90) / 100 : e.m,
           e.s,
           e.p,
           e.a ?? e.o ?? null,

@@ -3,6 +3,7 @@ import { A, on, act, esc, club, ic } from './ui.js';
 import { mn } from './viz.js';
 import { Stage, kits } from './highlight.js';
 import { N } from './matchday.js';
+import { fxAt } from './cups.js';
 
 /** The eleven to draw. The scorer and the maker are always there, even if one of them came on or went off that minute. */
 function cast(all, l) {
@@ -119,7 +120,7 @@ export function playClip(l, sc) {
 on({
   clip: (v) => {
     const [i, k] = v.split('|').map(Number);
-    const f = A.G.fx[i];
+    const f = fxAt(A.G, i);
     const l = A.shotAt(f, k);
     if (l) playClip(l, sceneFx(f, l));
   },

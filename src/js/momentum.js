@@ -1,6 +1,8 @@
 // Who is on top, minute by minute. Having the ball counts a little; shots and goals count a lot, so the graph can never
 // show one side in charge while the other side does all the shooting.
 const KICK = 0.4;
+// extra time is numbered from 190 (see match.js)
+const flat = (m, et) => (m >= 190 && et ? et + m - 190 : m);
 const lim = (v, m) => Math.max(-m, Math.min(m, v));
 /**
  * mo: the engine's own minute-by-minute record (mostly possession). sh: every shot. goals: [{m, s}], own goals included.
@@ -35,6 +37,6 @@ export function swing(mo, sh, goals) {
 export const swingOf = (M) =>
   swing(
     M.mo,
-    M.sh,
-    M.ev.filter((e) => e.t === 'goal'),
+    M.et ? M.sh.map((x) => ({ ...x, m: flat(x.m, M.et) })) : M.sh,
+    M.ev.filter((e) => e.t === 'goal').map((e) => ({ m: flat(e.m, M.et), s: e.s })),
   );

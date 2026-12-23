@@ -152,6 +152,7 @@ export function stage(D, m) {
   G.temp = true;
   G.mission = m.id;
   G.ch = null;
+  G.cups = null;
   const f = G.fx.find((x) => (m.home ? x.h === YOU && x.a === m.them : x.a === YOU && x.h === m.them));
   G.round = f.r;
   const s = m.home ? 0 : 1;
@@ -167,7 +168,7 @@ export function stage(D, m) {
       continue;
     }
     if (M.pend || M.min !== m.at) continue;
-    G.live = { i: f.i, acts: [], min: m.at, auto: true, askAt: m.at, mg: 4 };
+    G.live = { i: f.i, acts: [], min: m.at, auto: true, askAt: m.at, mg: 5 };
     return { G, f, tries: k + 1 };
   }
   return null;

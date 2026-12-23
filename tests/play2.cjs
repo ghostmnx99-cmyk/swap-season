@@ -111,6 +111,9 @@ const V = {
         }
         if (await G('A=>!!A.live.M.pend')) {
           await c('.dop [data-act=call][data-v="0"]');
+          await p.waitForTimeout(300);
+          // a free kick at goal asks for the spot as well
+          if (await p.locator('.aimg').count()) await c('[data-act=call][data-k=own]');
           await p.waitForTimeout(400);
           continue;
         }
@@ -244,6 +247,9 @@ const V = {
       const k0 = await G('A=>A.live.M.calls.length');
       await shot('decision');
       await c('.dop [data-act=call]');
+      await p.waitForTimeout(300);
+      // a free kick at goal asks for the spot as well
+      if (await p.locator('.aimg').count()) await c('[data-act=call][data-k=own]');
       ok((await G('A=>A.live.M.calls.length')) === k0 + 1, 'decision accepted');
       guard = 0;
       await free();

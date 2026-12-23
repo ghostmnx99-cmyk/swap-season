@@ -52,6 +52,9 @@ const V = {
       if (s === 'call' || s === 'stock') {
         await p.waitForTimeout(300);
         await c('.dop [data-act=call]');
+        await p.waitForTimeout(300);
+        // a free kick at goal asks for the spot as well
+        if (await p.locator('.aimg').count()) await c('[data-act=call][data-k=own]');
         await p.waitForTimeout(100);
       } else if (await p.locator('[data-act=qgo]').count()) await c('[data-act=qgo]');
       else if (await G('A=>A.live.paused')) await c('[data-act=play]');
@@ -129,6 +132,9 @@ const V = {
     if (await G('A=>!!A.live.M.pend')) {
       await p.waitForTimeout(300);
       await c('.dop [data-act=call]');
+      await p.waitForTimeout(300);
+      // a free kick at goal asks for the spot as well
+      if (await p.locator('.aimg').count()) await c('[data-act=call][data-k=own]');
     }
     if (await G('A=>A.live.stage!=="end"')) {
       await c('[data-act=toLive]');

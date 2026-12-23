@@ -1,5 +1,6 @@
 // Matches your assistant plays for you. You give the orders, and he follows them until something needs you.
-import { YOU, buildMatch, playRound, squadOf, table, unavailable, lineup } from './season.js';
+import { YOU, buildMatch, playRound, squadOf, table, unavailable, lineup, tidyTeam } from './season.js';
+import { dueCup, PLAN } from './cups.js';
 import { autoPick, pickBench } from './team.js';
 import { advise } from './control.js';
 import { isBig } from './chapters.js';
@@ -16,6 +17,18 @@ const SCORE = {
 };
 const myMatch = (G, r) => G.fx.find((f) => f.r === r && (f.h === YOU || f.a === YOU));
 
+/** Rest the tired ones for the next match. The usual team is put back when it is over (see season.js, commit). */
+export function restTeam(G) {
+  const T = G.clubs[YOU];
+  const ok = squadOf(G, YOU).filter((p) => !unavailable(p, G.round));
+  if (ok.length < 14) return false;
+  T.keep ||= { xi: T.xi.slice(), bench: T.bench.slice(), cap: T.cap, pen: T.pen };
+  const xi = autoPick(ok, T.formation, (p) => p.ovr * 0.7 + p.fit * 0.55 - Math.max(0, 78 - p.fit));
+  T.xi = xi.map((p) => (p ? p.id : null));
+  T.bench = pickBench(ok, xi.filter(Boolean), SCORE.fresh).map((p) => p.id);
+  tidyTeam(G);
+  return true;
+}
 /** Play one matchday under an order. Your own team sheet and plan are put back afterwards. */
 export function autoRound(G, order = 'steady') {
   const T = G.clubs[YOU];
@@ -70,6 +83,7 @@ export function digest(G, from, to, pos0) {
     pos0,
     pos: table(G).find((t) => t.id === YOU).pos,
     out: squadOf(G, YOU).filter((p) => unavailable(p, G.round)),
+    cups: (G.cups?.fx || []).filter((f) => f.sc && f.r >= from && f.r <= to),
   };
 }
 
@@ -95,6 +109,8 @@ export function reasonsToStop(G, r) {
   if (run && run % 3 === 0) o.push('slump');
   const next = myMatch(G, G.round);
   if (next && isBig(G, next)) o.push('big');
+  const c = dueCup(G);
+  if (c?.ko && PLAN[c.cup][c.n][2] <= 4) o.push('cup');
   return o;
 }
 /** Starters who cannot play, with the man the assistant would pick instead. */

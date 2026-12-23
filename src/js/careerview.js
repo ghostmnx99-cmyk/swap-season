@@ -10,6 +10,9 @@ import { badge, clubBadge } from './badge.js';
 import { pitch } from './editor.js';
 import { shotsBox, openShot, yards } from './viz.js';
 import { teamRating } from './team.js';
+import { clubHouse } from './clubview.js';
+import { rivalsView } from './rivalview.js';
+import { NAME } from './cups.js';
 const low = (s) => s[0].toLowerCase() + s.slice(1);
 const word = (v) => (v >= 80 ? 'Delighted' : v >= 62 ? 'Happy' : v >= 45 ? 'Content' : v >= 28 ? 'Worried' : 'Angry');
 const tone = (v) => (v >= 62 ? 'good' : v >= 40 ? '' : 'bad');
@@ -130,12 +133,22 @@ export const crest = (b) =>
   b.badge ? badge({ ...b.badge, c1: b.c1, c2: b.c2 }) : clubBadge({ id: b.orig, c1: b.c1, c2: b.c2 }, 'bdg');
 export function careerView() {
   const G = A.G;
+  const k = A.tab.career || 'you';
+  const top = `<h1>Career</h1><div class="tabs">${[
+    ['you', 'You'],
+    ['club', 'Build the club'],
+    ['rivals', 'Rival managers'],
+  ]
+    .map(([v, t]) => `<button ${act('sub', v)} data-k="career" ${v === k ? 'aria-current="true"' : ''}>${t}</button>`)
+    .join('')}</div>`;
+  if (k !== 'you') return `<div class="stack">${top}${k === 'club' ? clubHouse(G) : rivalsView(G)}</div>`;
   const c = G.car;
   const me = table(G).find((t) => t.id === YOU);
   const got = Object.keys(ACH).filter((k) => c.ach[k]);
   const left = Object.keys(ACH).filter((k) => !c.ach[k]);
+  const cups = (c.cupsWon || []).slice().reverse();
   const titles = c.hist.filter((h) => h.pos === 1).length;
-  return `<div class="stack"><h1>Career</h1><div class="grid g2"><div class="stack">${jobCard(G).replace(/<button class="lnk".*?<\/button>/, '')}${mgrCard(G)}<div class="card seas"><h3>Seasons</h3><div class="tw"><table><thead><tr><th class="t">Season</th><th class="t">Club</th><th>Place</th><th>Pts</th><th class="t">Target</th></tr></thead><tbody><tr class="you"><td class="t">${seasonName(G)}</td><td class="t"><span class="clb">${cb(YOU, 'bdg s')}<span class="ell">${esc(cname(YOU))}</span></span></td><td>${me.p ? ord(me.pos) : '–'}</td><td>${me.pts}</td><td class="t muted">${G.over ? '' : 'Now'}</td></tr>${c.hist
+  return `<div class="stack">${top}<div class="grid g2"><div class="stack">${jobCard(G).replace(/<button class="lnk".*?<\/button>/, '')}${mgrCard(G)}<div class="card seas"><h3>Seasons</h3><div class="tw"><table><thead><tr><th class="t">Season</th><th class="t">Club</th><th>Place</th><th>Pts</th><th class="t">Target</th></tr></thead><tbody><tr class="you"><td class="t">${seasonName(G)}</td><td class="t"><span class="clb">${cb(YOU, 'bdg s')}<span class="ell">${esc(cname(YOU))}</span></span></td><td>${me.p ? ord(me.pos) : '–'}</td><td>${me.pts}</td><td class="t muted">${G.over ? '' : 'Now'}</td></tr>${c.hist
     .slice()
     .reverse()
     .map(
@@ -144,7 +157,7 @@ export function careerView() {
     )
     .join(
       '',
-    )}</tbody></table></div>${titles ? `<p style="margin-top:10px"><b>${titles}</b> league title${titles > 1 ? 's' : ''}.</p>` : ''}</div>
+    )}</tbody></table></div>${titles ? `<p style="margin-top:10px"><b>${titles}</b> league title${titles > 1 ? 's' : ''}.</p>` : ''}${cups.length ? `<h3 style="margin:16px 0 6px">Cups won</h3><ul class="li">${cups.map((x) => `<li class="row"><span class="cupi">${ic.cup}</span><b class="grow">${NAME[x.k]}</b><span class="muted">${x.y}</span></li>`).join('')}</ul>` : ''}</div>
   ${
     c.hist.length
       ? `<div class="card"><h3>Roll of honour</h3><ul class="li">${c.hist

@@ -3,9 +3,15 @@ import { rng, hash } from './rng.js';
 import { YOU, squadOf, table, move, unavailable, sellOffer, sellCheck, ord, winOpen } from './season.js';
 import { pick, mail, mor, team, board, fans, myFx, cash, lastRes } from './career.js';
 
+import { RIVAL_EV, suitor, boss, nudge } from './rivals.js';
+import { ROOM_EV } from './room.js';
+import { level } from './clubhouse.js';
+
 // --- inbox events. Each option returns the outcome in words. ---------------
 const P = (G, m) => G.players[m.p];
 export const EV = {
+  ...RIVAL_EV,
+  ...ROOM_EV,
   minutes: {
     gen: (G) => {
       const y = G.clubs[YOU];
@@ -706,15 +712,16 @@ export const EV = {
       const l = squadOf(G, YOU).filter((p) => p.ovr >= 75 && !sellCheck(G, p));
       if (!l.length) return null;
       const p = r.pick(l, (x) => Math.exp((x.ovr - 78) * 0.2));
-      const o = sellOffer(G, p);
-      const fee = +(p.val * (1.05 + r() * 0.5)).toFixed(1);
+      const who = suitor(G, r);
+      const o = who ? { to: who } : sellOffer(G, p);
+      const fee = +(p.val * (1.05 + r() * 0.5 + (who ? 0.1 : 0) + level(G, 'sct') * 0.02)).toFixed(1);
       return {
         p: p.id,
         to: o.to,
         fee,
         from: G.clubs[o.to].name,
         subj: `Offer for ${p.n}`,
-        text: `${G.clubs[o.to].name} have offered £${fee}m for ${p.n}. We value him at about £${p.val}m.`,
+        text: `${G.clubs[o.to].name} have offered £${fee}m for ${p.n}.${who ? ` It comes straight from ${boss(G, who)}.` : ''} We value him at about £${p.val}m.`,
       };
     },
     opts: [
@@ -739,6 +746,7 @@ export const EV = {
             return `${p.n} is disappointed. He wanted the move.`;
           }
           if (p) mor(p, 3);
+          if (m.to && G.clubs[m.to]) nudge(G, m.to, -6);
           return 'Not for sale. The fans approve.';
         },
       ],
@@ -763,8 +771,9 @@ export function inbox(G) {
   }
   if (G.over || G.round > 38 || c.inbox.filter((m) => m.opts && m.res === undefined).length >= 2) return;
   const pri = winOpen(G) && q() < 0.6 ? ['bid'] : [];
+  if (rng(hash(G.seed, 'words', G.round))() < 0.6) pri.unshift('mind');
   const rest = Object.keys(EV)
-    .filter((k) => k !== 'bid' && !c.last.includes(k))
+    .filter((k) => k !== 'bid' && k !== 'mind' && !c.last.includes(k))
     .sort(() => q() - 0.5)
     .sort((a, b) => (EVW[b] || 0) - (EVW[a] || 0));
   if (!pri.length && q() > 0.68) return;
@@ -772,11 +781,11 @@ export function inbox(G) {
     const e = EV[k].gen(G, q);
     if (!e) continue;
     mail(G, k, { ...e, opts: EV[k].opts.map((o) => o[0]) });
-    if (k !== 'bid') {
+    if (k !== 'bid' && k !== 'mind') {
       c.last.push(k);
       if (c.last.length > 11) c.last.shift();
     }
     break;
   }
 }
-const EVW = { funds: 3, minutes: 2, rush: 2, cold: 2, hot: 2 };
+const EVW = { funds: 3, minutes: 2, rush: 2, cold: 2, hot: 2, feud: 1, tapup: 1 };

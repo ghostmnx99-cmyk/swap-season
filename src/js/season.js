@@ -5,6 +5,11 @@ import { review } from './review.js';
 import { newMg, fullStyle, learn, planKey, studied, usual, changes, view } from './control.js';
 import { openChapter, chapterRound } from './chapters.js';
 import { startCareer, afterRound, captainLift, potential } from './career.js';
+import { startCups, cupTick, firstEurope } from './cups.js';
+import { linkGuests } from './guests.js';
+import { level } from './clubhouse.js';
+import { rivalLift, studies, friendPrice, wordsLift } from './rivals.js';
+import { mates, saidGoodbye, unity, unityLift } from './room.js';
 import {
   autoPick,
   pickBench,
@@ -44,9 +49,10 @@ export function hydrate(G) {
     writable: true,
   });
   Object.defineProperty(G, 'sq', { value: {}, enumerable: false, configurable: true, writable: true });
+  if (G.order?.length) linkGuests(G);
   return G;
 }
-export const squadOf = (G, id) => G.sq[id] || (G.sq[id] = clubSquad(G, id));
+export const squadOf = (G, id) => G.gsq?.[id] || G.sq[id] || (G.sq[id] = clubSquad(G, id));
 export const dirty = (G) => {
   G.sq = {};
 };
@@ -233,6 +239,8 @@ export function newGame(opt) {
   startCareer(G);
   hydrate(G);
   openChapter(G);
+  G.euq = firstEurope(opt.removed, !!opt.take);
+  startCups(G);
   snap(G);
   return G;
 }
@@ -252,7 +260,9 @@ export function restart(G, seed) {
     N.created = new Date().toISOString();
     N.clubs[YOU].name = G.clubs[YOU].name;
     if (N.v < G.v) N.v = G.v;
-    return hydrate(N);
+    hydrate(N);
+    startCups(N);
+    return N;
   }
   const N = JSON.parse(JSON.stringify(G));
   N.seed = seed ?? G.seed;
@@ -266,6 +276,7 @@ export function restart(G, seed) {
   N.bank = N.init.bank;
   N.live = null;
   N.wi = null;
+  N.cups = null;
   N.mg = newMg();
   startCareer(N);
   N.clubs[YOU] = { ...JSON.parse(JSON.stringify(N.init.y)), name: G.clubs[YOU].name };
@@ -290,8 +301,11 @@ export function restart(G, seed) {
     if (id !== YOU) N.clubs[id].formation = bestFormation(squadOf(N, id));
     N.pos[id] = (N.pos[id] || []).slice(0, N.from - 1);
   }
+  startCups(N);
   return N;
 }
+/** A match that began before this version finishes under the rules it started with. */
+const fresh = (G, f, n) => !(G.live?.i === f.i && G.live.mg < n);
 export const unavailable = (p, r) => (p.hurt > r ? 'injured' : p.sus > r ? 'suspended' : '');
 export const curRound = (G) => Math.min(G.round, 38);
 
@@ -424,7 +438,7 @@ function rivalPlan(G, f, me, s, i) {
   s.tac = tac;
   s.studied = n >= 4 ? 2 : n >= 3 ? 1 : 0;
   const wise = hash(G.seed, 'wise', f.i) % 100;
-  const k0 = s.studied ? s.studied + 1 : wise < 65 ? 1 : 0;
+  const k0 = (s.studied ? s.studied + 1 : wise < 65 ? 1 : 0) + (fresh(G, f, 5) ? studies(G, s.id) : 0);
   if (!k0) return;
   // they prepare for what you usually do. What you pick today is news to them, so your choices never change their plan. (A match saved under the old rules finishes on them.)
   const V = (t) =>
@@ -450,8 +464,12 @@ function control(G, f, i) {
   return {
     i,
     // a match saved half-way through by an older version finishes under the rules it started with
-    life: !(G.live?.i === f.i && G.live.mg < 3),
-    flow: !(G.live?.i === f.i && G.live.mg < 4),
+    life: fresh(G, f, 3),
+    flow: fresh(G, f, 4),
+    pro: fresh(G, f, 5),
+    med: 1 - 0.09 * level(G, 'med'),
+    sp: G.clubs[YOU].sp || null,
+    rt: mg.rt || [],
     seen: mg.seen || [],
     r: rng(hash(G.seed, 'mgr', f.i)),
     fam: mg.fam,
@@ -481,7 +499,7 @@ export function buildMatch(G, f) {
       formation: L.formation,
       tac: { ...c.tac },
       pen,
-      adj: c.adj + (c.you ? captainLift(G, xi, f) : 0),
+      adj: c.adj + (c.you ? captainLift(G, xi, f) : 0) + (my >= 0 && fresh(G, f, 5) ? edge(G, f, id, xi) : 0),
       form: formOf(G, id, f.r),
       ai: !c.you,
     };
@@ -501,21 +519,66 @@ export function buildMatch(G, f) {
     if (G.mg.prep === 'rest') me.lift = 6;
     rivalPlan(G, f, me, op, 1 - my);
   }
-  return new Match(h, a, rng(hash(G.seed, 'm', f.i)), rng(hash(G.seed, 'loc', f.i)), mg ? control(G, f, my) : null);
+  return new Match(h, a, rng(hash(G.seed, 'm', f.i)), rng(hash(G.seed, 'loc', f.i)), mg ? control(G, f, my) : null, {
+    ko: !!f.ko,
+  });
+}
+/** The crowd, the dressing room and any history between the managers. Only in your own matches. */
+function edge(G, f, id, xi) {
+  if (G.temp) return 0;
+  if (id !== YOU) return (G.clubs[id].guest ? 0 : rivalLift(G, id)) + (f.neu && f.a === id ? 0.9 : 0);
+  return (
+    (f.h === YOU && !f.neu ? 0.1 * level(G, 'std') : 0) +
+    (f.neu && f.a === YOU ? 0.9 : 0) +
+    unityLift(
+      unity(
+        G,
+        xi.map((p) => p.id),
+      ),
+    ) +
+    wordsLift(G, f)
+  );
+}
+const tired = (p, l, s) =>
+  Math.max(
+    35,
+    Math.round(
+      p.fit - (l.min / 90) * (l.slot === 'GK' ? 6 : 27 * (1.7 - p.sta / 100) * (1 + 0.15 * (s.tac.press - 1))),
+    ),
+  );
+/** The team you rested comes back, apart from anyone who has left. */
+function putBack(G) {
+  const T = G.clubs[YOU];
+  if (!T.keep) return;
+  Object.assign(T, T.keep);
+  delete T.keep;
+  tidyTeam(G);
 }
 /** Store a finished match and update every player involved. */
 export function commit(G, f, M) {
   if (f.sc) return;
   Object.assign(f, M.record());
+  if (f.ko) f.win = f.pk ? (f.pk[0] > f.pk[1] ? f.h : f.a) : f.sc[0] > f.sc[1] ? f.h : f.a;
   if (f.h === YOU || f.a === YOU) {
     f.rev = review(G, f, M);
     f.sh = M.sh;
     f.mo = M.mo;
     if (M.mg) after(G, f, M);
+    putBack(G);
   }
   M.s.forEach((s) => {
     for (const [id, l] of s.log) {
       const p = G.players[id];
+      if (p.guest || p.c === GONE) continue;
+      const inj = l.inj && p.c === YOU ? Math.max(1, Math.round(l.inj * (1 - 0.07 * level(G, 'med')))) : l.inj;
+      if (f.cup) {
+        // league statistics count league matches only, and a cup match comes just before that matchday's league match
+        p.form = +Math.max(-2, Math.min(2, p.form * 0.8 + (l.rt - 6.8) * 0.3)).toFixed(2);
+        p.fit = tired(p, l, s);
+        if (l.r) p.sus = Math.max(p.sus || 0, f.r + (l.r === 2 ? 3 : 1));
+        if (inj) p.hurt = Math.max(p.hurt || 0, f.r + inj);
+        continue;
+      }
       const q = p.s;
       q.min += l.min;
       q.g += l.g;
@@ -525,12 +588,7 @@ export function commit(G, f, M) {
       if (l.cs) q.cs++;
       if (M.mom === id) q.mom++;
       p.form = +Math.max(-2, Math.min(2, p.form * 0.7 + (l.rt - 6.8) * 0.45)).toFixed(2);
-      p.fit = Math.max(
-        35,
-        Math.round(
-          p.fit - (l.min / 90) * (l.slot === 'GK' ? 6 : 27 * (1.7 - p.sta / 100) * (1 + 0.15 * (s.tac.press - 1))),
-        ),
-      );
+      p.fit = tired(p, l, s);
       if (l.r) {
         q.r++;
         p.sus = Math.max(p.sus || 0, f.r + 1 + (l.r === 2 ? 3 : 1));
@@ -539,7 +597,7 @@ export function commit(G, f, M) {
         const n = q.y === 5 && f.r <= 19 ? 1 : q.y === 10 && f.r <= 32 ? 2 : q.y === 15 ? 3 : 0;
         if (n) p.sus = Math.max(p.sus || 0, f.r + 1 + n);
       }
-      if (l.inj) p.hurt = Math.max(p.hurt || 0, f.r + 1 + l.inj);
+      if (inj) p.hurt = Math.max(p.hurt || 0, f.r + 1 + inj);
     }
   });
 }
@@ -561,8 +619,14 @@ function after(G, f, M) {
   mg.tot = +(mg.tot + tot).toFixed(2);
   mg.n++;
   mg.seen = [...(mg.seen || []), ...M.used].slice(-20);
+  if (M.routines?.length) mg.rt = [...(mg.rt || []), ...M.routines].slice(-8);
   const first = M.seg[0].tac[i];
-  learn(mg, first.formation, first, (mg.prep === 'drill' ? 11 : 7) * (mg.perks.includes('teacher') ? 2 : 1));
+  learn(
+    mg,
+    first.formation,
+    first,
+    (mg.prep === 'drill' ? 11 : 7) * (mg.perks.includes('teacher') ? 2 : 1) * (1 + 0.06 * level(G, 'trn')),
+  );
   mg.hab.push(planKey(first));
   if (mg.hab.length > 5) mg.hab.shift();
 }
@@ -573,6 +637,7 @@ export const roundDate = (G, r) => roundFx(G, r).reduce((m, f) => (f.d < m ? f.d
 export function playRound(G) {
   if (G.over) return;
   const r = G.round;
+  cupTick(G);
   for (const f of roundFx(G, r)) if (!f.sc) commit(G, f, buildMatch(G, f).run());
   recordPositions(G, r);
   youNews(G, r);
@@ -633,6 +698,7 @@ export function windowTick(G) {
 }
 export function move(G, p, to, fee) {
   const from = p.c;
+  const pals = from === YOU && G.car ? mates(G).get(p.id) || [] : [];
   p.c = to;
   dirty(G);
   G.moves.push({ r: G.round, w: G.jan.state, n: p.n, p: p.id, from, to, fee: +fee.toFixed(1) });
@@ -647,6 +713,7 @@ export function move(G, p, to, fee) {
     if (y.cap === p.id) y.cap = null;
     if (y.pen === p.id) y.pen = null;
     tidyTeam(G);
+    saidGoodbye(G, p, pals);
   }
 }
 /** Fill any holes in the player's saved team after a transfer. */
@@ -666,10 +733,17 @@ export function tidyTeam(G) {
 export const winOpen = (G) => G.jan.state === 'open' || G.jan.state === 'summer';
 const movedNow = (G, p) => G.moves.some((m) => m.p === p.id && (m.w || 'open') === G.jan.state);
 export const askingPrice = (G, p) =>
-  +(p.val * (p.c === GONE ? 1 : 1.25) * (G.mg?.perks.includes('dealer') ? 0.9 : 1)).toFixed(1);
+  +(
+    p.val *
+    (p.c === GONE ? 1 : 1.25) *
+    (G.mg?.perks.includes('dealer') ? 0.9 : 1) *
+    (1 - 0.015 * level(G, 'sct')) *
+    friendPrice(G, p.c)
+  ).toFixed(1);
 export function buyCheck(G, p) {
   if (!winOpen(G)) return 'The window is closed';
   if (p.c === YOU) return 'Already yours';
+  if (p.guest) return 'Not for sale to you';
   if (squadOf(G, YOU).length >= (G.maxSq || 25)) return `Your squad is full (${G.maxSq || 25})`;
   if (movedNow(G, p)) return 'Has already moved in this window';
   if (p.c !== GONE) {

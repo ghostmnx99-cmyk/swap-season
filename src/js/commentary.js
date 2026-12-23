@@ -101,6 +101,14 @@ export function say(e, M) {
       return `${tn} change: ${p} on, ${esc(N(e.o))} off.`;
     case 'ht':
       return `Half-time: ${esc(M.s[0].name)} ${e.sc.join('–')} ${esc(M.s[1].name)}.`;
+    case 'et':
+      return 'Level after ninety minutes. There will be extra time.';
+    case 'so':
+      return 'Still level. It will be decided on penalties.';
+    case 'sk': {
+      const w = e.ok ? 'scores' : e.l?.o === 'save' ? 'is denied by the goalkeeper' : 'misses the target';
+      return `Shootout: ${p} ${w} for ${tn}. ${e.so.join('–')}.`;
+    }
     case 'tac':
       return `${tn} change their approach.`;
     case 'mom':

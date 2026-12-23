@@ -1,6 +1,6 @@
 # Swap Season 26/27
 
-Take over a Premier League club, or build your own and send it in. Plan each match, make the touchline decisions, then build a career over many seasons. In your matches the plan counts for more than the ratings. Plain HTML, CSS and JavaScript. No server, accounts or API keys.
+Take over a Premier League club, or build your own and send it in. Plan each match, make the touchline decisions, play in the cups and in Europe, then build a career over many seasons. In your matches the plan counts for more than the ratings. Plain HTML, CSS and JavaScript. No server, accounts or API keys.
 
 - **Play online:** the website is the `docs/` folder, served by GitHub Pages.
 - **Play offline:** double-click `dist/index.html`, or install the website to your Home Screen.
@@ -27,6 +27,10 @@ Read the rules at the top of `src/js/store.js`. In short: never rename the stora
 | `incidents`, `traits`              | injuries, long shots and other surprises; what makes players different  |
 | `momentum`                         | who is on top, from possession, shots and goals                         |
 | `arcs`                             | storylines, the press and the newspaper's back page                     |
+| `cups`, `guests`                   | FA Cup, League Cup and Europe, and the clubs you meet there             |
+| `setplay`                          | drawn set pieces, and the aim of a free kick                            |
+| `rivals`, `room`                   | managers who remember you; friends, leaders and rows in the squad       |
+| `clubhouse`                        | the club fund, and what each building does                              |
 | `team`, `control`                  | formations and strength; what each plan, instruction and habit is worth |
 | `career`, `events`, `achievements` | board, morale, training, inbox messages, achievements                   |
 | `chapters`                         | the season in eight short chapters, each with a target and a reward     |
@@ -37,17 +41,18 @@ Read the rules at the top of `src/js/store.js`. In short: never rename the stora
 
 **The screens**
 
-| File                                                                                                  | What it shows                                                |
-| ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| `app`, `home`, `setup`, `ui`                                                                          | start-up and navigation, start page, new game, shared pieces |
-| `hub`, `league`, `market`, `careerview`, `chapterview`, `arcview`, `whatview`, `endview`              | season pages                                                 |
-| `prematch`, `matchview`, `quickview`, `matchday`, `commentary`, `clips`, `report`, `dugout`, `editor` | match pages                                                  |
-| `simview`, `rescueview`                                                                               | simulating ahead, rescue missions                            |
-| `highlight`, `looks`, `viz`, `badge`, `demo`, `sound`                                                 | goal clips, player drawings, charts, club shapes, sounds     |
-| `autosave`, `badges`, `updates`                                                                       | saving, your own badge pictures, "A new version is ready"    |
+| File                                                                                                  | What it shows                                                                  |
+| ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `app`, `home`, `setup`, `ui`                                                                          | start-up and navigation, start page, new game, shared pieces                   |
+| `hub`, `league`, `market`, `careerview`, `chapterview`, `arcview`, `whatview`, `endview`              | season pages                                                                   |
+| `prematch`, `matchview`, `quickview`, `matchday`, `commentary`, `clips`, `report`, `dugout`, `editor` | match pages                                                                    |
+| `cupview`, `setview`, `shootview`, `roomview`, `rivalview`, `clubview`                                | cups, set-piece board and aim, shootouts, dressing room, rivals, club building |
+| `simview`, `rescueview`                                                                               | simulating ahead, rescue missions                                              |
+| `highlight`, `looks`, `viz`, `badge`, `demo`, `sound`                                                 | goal clips, player drawings, charts, club shapes, sounds                       |
+| `autosave`, `badges`, `updates`                                                                       | saving, your own badge pictures, "A new version is ready"                      |
 
 `tools/`: data builder and icons. `tests/`: unit, season tuning, `control.mjs` (how much management matters), `physics.mjs` (goals never touch the goalkeeper, saves always do), browser, offline/update and WebKit checks.
 
 ## Data
 
-`src/data/league.json` holds the date, sources and notes. Clubs, squads, fixtures and results come from public data checked on 22 December 2026. All ratings, potential, exact positions and values are estimates made for this game. Shot locations, later seasons and academy players are invented by the game. Unofficial fan project, not connected with the Premier League or any club. Player portraits are drawings: `src/data/looks.json` gives each player a simple skin, hair and beard code, set by eye from the official photos (none are stored here). No club badges are included. Players can add their own pictures, which stay on their device. Fonts: Libre Franklin and Archivo Narrow, SIL Open Font License.
+`src/data/league.json` holds the date, sources and notes. Clubs, squads, fixtures and results come from public data checked on 22 December 2026. All ratings, potential, exact positions and values are estimates made for this game. Shot locations, later seasons and academy players are invented by the game. So are cup formats and prize money, the strength and players of clubs from outside the league, the characters of rival managers, and everything about the dressing room. Unofficial fan project, not connected with the Premier League or any club. Player portraits are drawings: `src/data/looks.json` gives each player a simple skin, hair and beard code, set by eye from the official photos (none are stored here). No club badges are included. Players can add their own pictures, which stay on their device. Fonts: Libre Franklin and Archivo Narrow, SIL Open Font License.

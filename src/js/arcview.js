@@ -30,7 +30,7 @@ export function paperCard(G, f) {
 let asked = null; // the question on screen: its answers are functions, so it is kept here and not in the save
 /** After about half of your matches, and always after a big win or defeat. */
 export function pressCard(G, f) {
-  if (G.temp) return '';
+  if (G.temp || f.cup) return '';
   const said = G.car.press?.i === f.i && G.car.press.s === G.car.season ? G.car.press.x : null;
   if (said) return `<div class="card"><h3>The press</h3><p class="note ok">${esc(said)}</p></div>`;
   if (Math.abs(f.sc[0] - f.sc[1]) < 3 && hash(G.seed, f.i, 'press?') % 2) return '';

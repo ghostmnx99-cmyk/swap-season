@@ -3,7 +3,7 @@ import { A, on, act, esc, render, cname, date, formPills, ticks, toast, dialog, 
 import { YOU, table, zone, ord, winOpen } from './season.js';
 import { tacticRecord } from './review.js';
 import { autoTeam, E } from './editor.js';
-import { myFx, teamCtx, xiBad } from './matchday.js';
+import { teamCtx, xiBad } from './matchday.js';
 import { jobCard, inboxCard, roundCard, celebrate } from './careerview.js';
 import { mgrCard } from './dugout.js';
 import { level } from './control.js';
@@ -12,13 +12,17 @@ import { chapterCard, offerCard } from './chapterview.js';
 import { arcCard, paperCard } from './arcview.js';
 import { winText } from './market.js';
 import { clubCell } from './league.js';
+import { nextFx, dueCup, cupOf, cupName, roundName, venue } from './cups.js';
+import { cupCard } from './cupview.js';
+import { restTeam } from './autopilot.js';
 
 // --- hub -----------------------------------------------------------------
 export function hubView() {
   const G = A.G;
   const T = table(G);
   const me = T.find((t) => t.id === YOU);
-  const f = myFx(G);
+  const f = nextFx(G);
+  const cup = !!dueCup(G);
   const last = G.fx.filter((x) => x.rev).at(-1);
   const bad = xiBad(G);
   const i = me.pos - 1;
@@ -26,18 +30,19 @@ export function hubView() {
   const news = G.news.slice(-5).reverse();
   const done = f.sc;
   const o = f.h === YOU ? f.a : f.h;
-  const big = !done && isBig(G, f);
+  const big = !done && (cup || isBig(G, f));
+  const at = T.find((t) => t.id === o);
   const ways = done
     ? `<button class="btn p big" ${act('nextRound')}>Finish matchday</button>`
     : G.live
       ? `<button class="btn p big" ${act('resume')}>Return to your match</button>`
       : `<div class="ways"><button class="way p" ${act('prep')}><b>Prepare for the match</b><span>Plan it and play it live</span></button><button class="way" ${act('kick', 'quick')}><b>Quick match</b><span>A minute, big calls only</span></button><button class="way" ${act('simOpen')}><b>Simulate ahead</b><span>Your assistant takes over</span></button></div>`;
-  return `<div class="grid g21"><div class="stack"><div class="slab ${big ? 'bigm' : ''}">${big ? `<p class="flag">${ic.star}${esc(bigName(G, f))}</p>` : ''}${vsBar(f.h, f.a, done ? f.sc.join('–') : 'v')}<div class="pad"><p class="muted">Matchday ${f.r} · ${date(f.d, { weekday: 'long', day: 'numeric', month: 'long' })} · ${esc(G.clubs[f.h].std)}${T.find((t) => t.id === o).p ? ` · ${esc(cname(o))} are ${ord(T.find((t) => t.id === o).pos)}` : ''}</p>${ways}</div></div>
+  return `<div class="grid g21"><div class="stack"><div class="slab ${big ? 'bigm' : ''}">${big ? `<p class="flag">${ic.star}${cup ? esc(`${cupName(cupOf(G, f))}, ${roundName(f).toLowerCase()}`) : esc(bigName(G, f))}</p>` : ''}${vsBar(f.h, f.a, done ? f.sc.join('–') : 'v')}<div class="pad"><p class="muted">${cup ? `Before matchday ${f.r}` : `Matchday ${f.r}`} · ${date(f.d, { weekday: 'long', day: 'numeric', month: 'long' })} · ${esc(venue(G, f))}${at?.p ? ` · ${esc(cname(o))} are ${ord(at.pos)}` : ''}</p>${ways}</div></div>
   ${bad.length && !G.live && !done ? `<div class="note err">${ticks(bad.map((b) => b.t))}<div class="row wrap"><button class="btn sml p" ${act('fixteam')}>Pick the best team for me</button><button class="btn sml" ${act('tab', 'team')}>Choose myself</button></div></div>` : ''}
   ${offerCard(G)}${arcCard(G)}${last ? paperCard(G, last) : ''}${inboxCard(G)}${chapterCard(G)}
   ${roundCard(G)}</div>
   <div class="stack"><div class="card"><div class="hd"><h3>${me.p ? `${ord(me.pos)} with ${me.pts} points` : 'The table'}</h3>${formPills(me.form)}</div><table><tbody>${near.map((t) => `<tr class="${t.id === YOU ? 'you ' : ''}z-${zone(t.pos)}"><td class="ps">${t.pos}</td><td class="t" style="max-width:0;width:100%">${clubCell(t.id)}</td><td>${t.gd > 0 ? '+' : ''}${t.gd}</td><td class="b">${t.pts}</td></tr>`).join('')}</tbody></table></div>
-  ${level(G.mg).free > 0 ? mgrCard(G) : ''}${jobCard(G)}${winOpen(G) ? `<div class="card"><h3>Transfer window open</h3><p class="muted" style="margin-bottom:10px">It closes on ${winText(G)}.</p><button class="btn" ${act('tab', 'market')}>Go to transfers</button></div>` : ''}
+  ${cupCard(G)}${level(G.mg).free > 0 ? mgrCard(G) : ''}${jobCard(G)}${winOpen(G) ? `<div class="card"><h3>Transfer window open</h3><p class="muted" style="margin-bottom:10px">It closes on ${winText(G)}.</p><button class="btn" ${act('tab', 'market')}>Go to transfers</button></div>` : ''}
   <details class="card"><summary class="b">Club news</summary><ul class="li" style="margin-top:10px">${news.map((n) => `<li><span class="muted sm">MD ${n.r}</span> ${esc(n.t)}</li>`).join('')}</ul></details></div></div>`;
 }
 export function record(G) {
@@ -80,6 +85,16 @@ export function posChart(G) {
   return `<div class="card"><h3>League position</h3><svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="League position by matchday, now ${ord(l[1])}">${[1, 5, 10, 17, 20].map((p) => `<line x1="30" x2="${w - 12}" y1="${Y(p)}" y2="${Y(p)}" stroke="var(--line)"/><text x="22" y="${Y(p) + 4}" text-anchor="end">${p}</text>`).join('')}${[1, 10, 20, 30, 38].map((r) => `<text x="${X(r)}" y="${h - 4}" text-anchor="middle">${r}</text>`).join('')}<path d="M${a.map(([r, p]) => `${X(r).toFixed(1)} ${Y(p).toFixed(1)}`).join('L')}" fill="none" stroke="var(--pos)" stroke-width="2" stroke-linejoin="round"/><circle cx="${X(l[0])}" cy="${Y(l[1])}" r="5" fill="var(--pos)" stroke="var(--card)" stroke-width="2"/>${a.map(([r, p]) => `<rect x="${X(r) - 5}" y="0" width="10" height="${h - 20}" fill="transparent" data-tip="Matchday ${r}: ${ord(p)}"/>`).join('')}</svg></div>`;
 }
 on({
+  restxi: () => {
+    const G = A.G;
+    if (!restTeam(G)) {
+      toast('You do not have enough fit players to change the team.');
+      return;
+    }
+    A.save();
+    render();
+    toast('Fresh legs for this one. Your usual team comes back afterwards.', 4000);
+  },
   fixteam: () => {
     E.sel = null;
     const c = teamCtx(A.G);

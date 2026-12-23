@@ -4,7 +4,10 @@ import { YOU, squadOf, table, unavailable } from './season.js';
 import { GROUP, teamRating } from './team.js';
 import { inbox } from './events.js';
 import { arcRound } from './arcs.js';
-import { checkAch } from './achievements.js';
+import { checkAch, moreAch } from './achievements.js';
+import { houseRound, level } from './clubhouse.js';
+import { rivalAfter } from './rivals.js';
+import { roomRound } from './room.js';
 
 export const WIN1 = ['2027-01-01', '2027-02-01', '2026-09-01'];
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -200,7 +203,8 @@ export function afterRound(G, r) {
           (0.45 + (l ? (l[2] / 90) * 0.9 : 0)) *
           (l ? 1 + (l[3] - 6.8) * 0.22 : 1) *
           k *
-          (G.mg?.perks.includes('mentor') ? 1.3 : 1)
+          (G.mg?.perks.includes('mentor') ? 1.3 : 1) *
+          (1 + 0.08 * level(G, 'trn'))
         : 0;
     if (p.age >= 32) dv -= 0.012 * (p.age - 31);
     p.dev = +((p.dev || 0) + dv).toFixed(3);
@@ -214,6 +218,7 @@ export function afterRound(G, r) {
       G.news.push({ r, t: `${p.n} is slowing down. He is now rated ${p.ovr}.`, k: 'bad' });
     }
     if (tr === 'rec') p.fit = Math.min(100, p.fit + 7);
+    p.fit = Math.min(100, p.fit + level(G, 'med'));
   }
   for (const q of c.prom.slice()) {
     const p = G.players[q.p];
@@ -237,7 +242,12 @@ export function afterRound(G, r) {
       text: 'Results are not good enough. If things have not improved by the end of the season, we will look for a new manager.',
     });
   } else if (c.board > 45) c.warned = false;
-  c.fresh = checkAch(G, f, s, T, me, op);
+  if (!G.temp) {
+    houseRound(G, f);
+    rivalAfter(G, f);
+    roomRound(G, f);
+  }
+  c.fresh = [...(c.fresh || []), ...checkAch(G, f, s, T, me, op), ...(G.temp ? [] : moreAch(G, f))];
   inbox(G);
   arcRound(G);
 }

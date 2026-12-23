@@ -4,6 +4,7 @@ import { swingOf } from './momentum.js';
 import { hash } from './rng.js';
 import { fit, GROUP } from './team.js';
 import { trait } from './traits.js';
+import { routine, rate, shotAt } from './setplay.js';
 import { changes, laneEdge, tname, NAMES, outlook } from './control.js';
 const cl = (v, a, b) => Math.max(a, Math.min(b, v));
 const r2 = (v) => +v.toFixed(3);
@@ -41,6 +42,23 @@ export const MOMENTS = {
     const k = r.int(3);
     const b = 0.075 + M.mg.setUp;
     const v = (z, f, m) => b + (f(z.p) - 78) * 0.0035 + (k === m ? 0.11 : -0.015);
+    const own = [];
+    if (M.mg.pro) {
+      // the corner you drew yourself, on top of the three obvious ones
+      const ps = s.on.map((z) => z.p);
+      const rt = routine(M.mg.sp, 'cor', ps);
+      const q = rate(rt, ps, M.seenRt('cor' + rt.to));
+      const z = q.who && s.on.find((w) => w.p === q.who);
+      const fits = { near: 0, mid: 0, far: 1, spot: 2, edge: 2 }[rt.to] === k;
+      if (z) {
+        own.push({
+          t: `Your own routine, to ${z.p.n}`,
+          d: M.mg.sp?.cor?.p ? 'The one you drew' : 'Draw your own under Team, Set pieces',
+          rt: 'cor' + rt.to,
+          eff: sh(i, z, q.x + M.mg.setUp + (fits ? 0.085 : 0), shotAt(rt, 'cor', L), { p: rt.tk }),
+        });
+      }
+    }
     return {
       side: i,
       title: 'Corner to you',
@@ -74,13 +92,14 @@ export const MOMENTS = {
             tk,
           ),
         },
+        ...own,
       ],
     };
   },
   freekick(M, i, r) {
     const s = M.s[i];
     const o = out(s);
-    const tk = top(o, dead);
+    const tk = (M.mg.pro && o.find((z) => z.p.id === M.mg.sp?.dfk)) || top(o, dead);
     const ta = top(o, air, [tk]);
     const rn = top(o, run, [tk, ta]);
     if (!rn) return null;
@@ -103,6 +122,7 @@ export const MOMENTS = {
         {
           t: `${tk.p.n} shoots`,
           d: `Free kicks ${dead(tk.p)}`,
+          ...(M.mg.pro ? { aim: { p: tk.p.id, x: r2(x), y: r2(y), open: k === 0 } } : {}),
           eff: sh(i, tk, b + (dead(tk.p) - 78) * 0.004 + (k === 0 ? 0.12 : 0), {
             x,
             y,

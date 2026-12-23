@@ -83,6 +83,9 @@ const scan = () => {
     await look('decision');
     await p.waitForTimeout(300);
     await c('.dop [data-act=call]');
+    await p.waitForTimeout(300);
+    // a free kick at goal asks for the spot as well
+    if (await p.locator('.aimg').count()) await c('[data-act=call][data-k=own]');
     for (let i = 0; i < 80 && !(await p.locator('[data-act=nextRound]').count()); i++) {
       await p.evaluate(() => {
         for (const k of [
@@ -103,6 +106,16 @@ const scan = () => {
     for (const k of ['hub', 'team', 'table', 'fixtures', 'stats', 'market', 'career', 'what']) {
       await c(`.sidebar [data-act=tab][data-v=${k}]`);
       await look(k);
+      const more = { team: ['set', 'room'], career: ['club', 'rivals'] }[k] || [];
+      for (const v of more) {
+        await c(`[data-act=sub][data-v=${v}]`);
+        await look(v);
+      }
+      if (k === 'fixtures') {
+        await c('[data-act=fxm][data-v=cups]');
+        await p.evaluate(() => document.querySelectorAll('details').forEach((d) => (d.open = true)));
+        await look('cups');
+      }
     }
     await cx.close();
   };

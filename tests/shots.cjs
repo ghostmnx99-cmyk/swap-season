@@ -52,8 +52,9 @@ const url = process.argv[2];
           const x = M.ev.filter((e) => e.l || e.t === 'goal').at(-1);
           const e = q('.mo svg rect:last-of-type');
           if (x && x.m === M.min && e) lean.push([e.classList.contains('us'), x.s === L.s, x.t, x.m]);
-          if (q('#lv-mid').textContent !== M.score.join('–'))
+          if (q('#lv-mid').textContent !== M.score.join('–')) {
             return { fail: 'score on screen is ' + q('#lv-mid').textContent };
+          }
         }
         if (M.pend && !L.frozen && !L.cel) q('.dop [data-act=call]')?.click();
         else if (mode === 'next' && !L.st.c && !L.frozen) q('[data-act=highlight]')?.click();

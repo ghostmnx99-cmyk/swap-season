@@ -48,7 +48,9 @@ export function review(G, f, M) {
     const hit = own.filter((c) => c.g === 2);
     if (hit.length) {
       good.push(
-        `${hit.length} of your ${own.length} touchline decision${own.length === 1 ? ' was' : 's were'} the right call.`,
+        own.length === 1
+          ? 'Your one touchline decision was the right call.'
+          : `${hit.length} of your ${own.length} touchline decisions were the right call.`,
       );
     }
     const scored = own.find((c) => c.r === 'goal' && c.g === 2 && !/to them|against/.test(c.t));

@@ -8,7 +8,8 @@ import { mailItem, mood, moral } from './careerview.js';
 import { chapterCard, offerCard } from './chapterview.js';
 import { arcCard } from './arcview.js';
 import { posChart } from './hub.js';
-import { myFx, xiBad } from './matchday.js';
+import { xiBad } from './matchday.js';
+import { nextFx, dueCup, cupOf, cupName, roundName } from './cups.js';
 
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const other = (f) => (f.h === YOU ? f.a : f.h);
@@ -89,7 +90,7 @@ async function run(far) {
 
 const row = (f) => {
   const s = f.h === YOU ? 0 : 1;
-  return `<li><button class="srow" ${act('report', f.i)}><span class="res ${f.rev.res}">${f.rev.res}</span>${cb(other(f), 'bdg s')}<span class="grow ell">${nm2(other(f))} <small class="muted">${s ? 'away' : 'home'}</small></span><b class="num">${f.sc[s]}–${f.sc[1 - s]}</b><small class="muted num">MD ${f.r}</small></button></li>`;
+  return `<li><button class="srow" ${act('report', f.i)}><span class="res ${f.rev.res}">${f.rev.res}</span>${cb(other(f), 'bdg s')}<span class="grow ell">${nm2(other(f))} <small class="muted">${f.cup ? cupName(cupOf(A.G, f)) : s ? 'away' : 'home'}</small></span><b class="num">${f.sc[s]}–${f.sc[1 - s]}</b><small class="muted num">MD ${f.r}</small></button></li>`;
 };
 /** The questions waiting for you, one card each. */
 function needs(G, S) {
@@ -120,10 +121,11 @@ function needs(G, S) {
       }</div>`,
     );
   }
-  const f = !G.over && myFx(G);
-  if (f && isBig(G, f)) {
+  const f = !G.over && nextFx(G);
+  const cup = !!dueCup(G);
+  if (f && (cup ? S.why.includes('cup') : isBig(G, f))) {
     o.push(
-      `<div class="card need bigm"><div class="row">${cb(other(f), 'bdg l')}<div class="grow"><span class="sm">${esc(bigName(G, f))}</span><h3>${esc(cname(other(f)))} ${f.h === YOU ? 'at home' : 'away'}, next</h3></div></div><p>A win here lifts the fans and earns experience. Do you want this one yourself?</p><div class="row wrap"><button class="btn p" ${act('prep')}>Prepare and play</button><button class="btn" ${act('kick', 'quick')}>Quick match</button></div></div>`,
+      `<div class="card need bigm"><div class="row">${cb(other(f), 'bdg l')}<div class="grow"><span class="sm">${esc(cup ? `${cupName(cupOf(G, f))}, ${roundName(f).toLowerCase()}` : bigName(G, f))}</span><h3>${esc(cname(other(f)))} ${f.neu ? '' : f.h === YOU ? 'at home' : 'away'}, next</h3></div></div><p>A win here lifts the fans and earns experience. Do you want this one yourself?</p><div class="row wrap"><button class="btn p" ${act('prep')}>Prepare and play</button><button class="btn" ${act('kick', 'quick')}>Quick match</button></div></div>`,
     );
   }
   return o.join('');
@@ -182,11 +184,21 @@ export function simView() {
         )}</div>`
       : ''
   }<p class="sm muted" style="margin-top:12px">Season target: ${esc(GOALS[G.car.goal])}.</p></div>`;
-  const next = !G.over && myFx(G);
+  const next = !G.over && nextFx(G);
   return `<div class="stack simv"><div class="hd"><h1>${any ? `Matchday${any > 1 ? 's' : ''} ${d.list[0].r}${any > 1 ? ` to ${d.list.at(-1).r}` : ''}` : 'Simulate ahead'}</h1><button class="btn" ${act('tab', G.over ? 'end' : 'hub')} ${S.running ? 'disabled' : ''}>Back to your season</button></div>
   ${any ? over : `<p>Your assistant takes the team. You see every result, and he stops when he needs you.</p>`}
   ${S.running ? '' : needs(G, S)}${go}
-  <div class="grid g2"><div class="stack">${any ? `<div class="card"><div class="hd"><h3>Results</h3>${formPills(me.form)}</div><ol class="sres">${d.list.slice().reverse().map(row).join('')}</ol></div>` : ''}${next ? `<p class="sm muted">Next: ${esc(cname(other(next)))} ${next.h === YOU ? 'at home' : 'away'}, ${date(next.d)}.</p>` : ''}${S.running ? '' : orders}</div><div class="stack">${S.running ? '' : arcCard(G)}${chapterCard(G)}${any ? state : ''}${any ? posChart(G) : ''}</div></div></div>`;
+  <div class="grid g2"><div class="stack">${
+    any
+      ? `<div class="card"><div class="hd"><h3>Results</h3>${formPills(me.form)}</div><ol class="sres">${[
+          ...d.list,
+          ...d.cups,
+        ]
+          .sort((x, y) => (x.d < y.d ? 1 : -1))
+          .map(row)
+          .join('')}</ol></div>`
+      : ''
+  }${next ? `<p class="sm muted">Next: ${esc(cname(other(next)))} ${next.h === YOU ? 'at home' : 'away'}, ${date(next.d)}.</p>` : ''}${S.running ? '' : orders}</div><div class="stack">${S.running ? '' : arcCard(G)}${chapterCard(G)}${any ? state : ''}${any ? posChart(G) : ''}</div></div></div>`;
 }
 on({
   simOpen: () => {

@@ -6,6 +6,7 @@
 import { hash } from './rng.js';
 import { hydrate, audit, YOU } from './season.js';
 import { openChapter } from './chapters.js';
+import { startCups } from './cups.js';
 import { startCareer, potential } from './career.js';
 export const SAVE_VERSION = 4;
 const DB = 'swap-season';
@@ -58,7 +59,10 @@ export function upgrade(raw, migrations = MIGRATIONS, target = SAVE_VERSION) {
   g.jan ||= { state: 'before', done: [] };
   const y = g.clubs[YOU];
   y.tac = { ment: 0, press: 1, tempo: 1, focus: 1, line: 1, build: 1, ...y.tac };
-  return hydrate(g);
+  hydrate(g);
+  // cups arrived within version 4. A match already under way is finished first.
+  if (!g.cups && g.car) startCups(g, !!g.live);
+  return g;
 }
 let dbp = null;
 const open = () =>

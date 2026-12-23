@@ -21,6 +21,9 @@ import { tactics, fitBar } from './editor.js';
 import { trait, traitName, TRAITS } from './traits.js';
 import { kits } from './highlight.js';
 import { hash } from './rng.js';
+import { mn } from './viz.js';
+import { aimBox } from './setview.js';
+import { spotName } from './setplay.js';
 export const sgn = (v, d = 2) => `${+v.toFixed(d) === 0 ? '' : v > 0 ? '+' : '−'}${Math.abs(v).toFixed(d)}`;
 const tone = (v) => (v > 0.03 ? 'good' : v < -0.03 ? 'bad' : 'muted');
 export const MAXROLES = 4;
@@ -133,6 +136,7 @@ export function scene(L) {
 }
 export function decision(L) {
   const q = L.M.pend.mom;
+  if (L.aim && q.opts[L.aim.k]?.aim) return aimBox(L);
   const i = L.s;
   const see = L.M.mg.see;
   const pc = (x) => Math.round(x * 100);
@@ -148,7 +152,7 @@ export function decision(L) {
     }
     return `about ${sgn(e.val || 0)} goals`;
   };
-  return `<div class="dec" role="alertdialog" aria-modal="true" aria-label="Your decision: ${esc(q.title)}" tabindex="-1"><div class="dtop"><b>Your decision</b><span class="num">${L.M.min > 90 ? '90+' : L.M.min}' · ${L.M.score.join('–')}</span></div>${q.board ? '' : `<div class="scw">${scene(L)}</div>`}<div class="dbody">${q.p && A.G.players[q.p] ? `<div class="who2">${pface(A.G.players[q.p])}<h2>${esc(q.title)}</h2></div>` : `<h2>${esc(q.title)}</h2>`}<p>${esc(q.say)}</p><p class="hint">${esc(q.hint)}</p><div class="dop">${q.opts.map((o, k) => `<button ${act('call', k)}><i>${k + 1}</i><span><b>${esc(o.t)}</b><small>${esc(o.d)}${see ? ` · ${odds(o)}` : ''}</small></span></button>`).join('')}</div><button class="lnk" ${act('call', 'auto')}>Leave it to your assistant</button></div></div>`;
+  return `<div class="dec" role="alertdialog" aria-modal="true" aria-label="Your decision: ${esc(q.title)}" tabindex="-1"><div class="dtop"><b>Your decision</b><span class="num">${mn(L.M.min)} · ${L.M.score.join('–')}</span></div>${q.board ? '' : `<div class="scw">${scene(L)}</div>`}<div class="dbody">${q.p && A.G.players[q.p] ? `<div class="who2">${pface(A.G.players[q.p])}<h2>${esc(q.title)}</h2></div>` : `<h2>${esc(q.title)}</h2>`}<p>${esc(q.say)}</p><p class="hint">${esc(q.hint)}</p><div class="dop">${q.opts.map((o, k) => `<button ${act('call', k)}><i>${k + 1}</i><span><b>${esc(o.t)}</b><small>${esc(o.d)}${see ? ` · ${odds(o)}` : ''}${o.aim ? '. You choose where he aims' : ''}</small></span></button>`).join('')}</div><button class="lnk" ${act('call', 'auto')}>Leave it to your assistant</button></div></div>`;
 }
 const GR = [
   ['Wrong call', 'err'],
@@ -163,10 +167,12 @@ const RS = {
   over: 'It went over the bar.',
   post: 'It hit the post.',
 };
+const aimSaid = (c) =>
+  `You asked for the ${spotName(...c.aim)}${c.off < 0.35 ? ' and he put it right there' : c.off < 1 ? `, and he was ${c.off} metres away from it` : `, but he missed that by ${c.off} metres`}. `;
 export const verdict = (c) =>
-  `<p class="note ${GR[c.g][1]}" role="status"><b>${GR[c.g][0]}:</b> ${esc(c.o)}. ${c.r ? RS[c.r] : ''} ${c.g < 2 ? `Better was: ${esc(c.b)}.` : ''}</p>`;
+  `<p class="note ${GR[c.g][1]}" role="status"><b>${GR[c.g][0]}:</b> ${esc(c.o)}. ${c.aim ? aimSaid(c) : ''}${c.r ? RS[c.r] : ''} ${c.g < 2 ? `Better was: ${esc(c.b)}.` : ''}</p>`;
 export const callList = (l) =>
-  `<ul class="li">${l.map((c) => `<li class="row"><span class="mn2 num">${c.m > 90 ? '90+' : c.m}'</span><span class="grow"><b>${esc(c.t)}</b><br><span class="sm muted">${c.au ? 'Assistant: ' : ''}${esc(c.o)}${c.g < 2 ? `. Better: ${esc(c.b)}` : ''}</span></span><span class="sm ${['bad', 'muted', 'good'][c.g]}">${['Wrong', 'Fair', 'Right'][c.g]}</span></li>`).join('')}</ul>`;
+  `<ul class="li">${l.map((c) => `<li class="row"><span class="mn2 num">${mn(c.m)}</span><span class="grow"><b>${esc(c.t)}</b><br><span class="sm muted">${c.au ? 'Assistant: ' : ''}${esc(c.o)}${c.g < 2 ? `. Better: ${esc(c.b)}` : ''}</span></span><span class="sm ${['bad', 'muted', 'good'][c.g]}">${['Wrong', 'Fair', 'Right'][c.g]}</span></li>`).join('')}</ul>`;
 export const mgReview = (f) =>
   f.mg
     ? `<div class="grid g2"><div class="card"><div class="hd"><h3>Your influence</h3><b class="big num ${tone(f.mg.tot)}">${sgn(f.mg.tot)}</b></div>${inflBox(f.mg.inf)}</div><div class="card"><div class="hd"><h3>Your decisions</h3><span class="muted">+${f.mg.xp} experience</span></div>${f.mg.calls.length ? callList(f.mg.calls) : '<p class="muted">No big decisions today.</p>'}</div></div>`
