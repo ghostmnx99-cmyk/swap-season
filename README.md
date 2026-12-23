@@ -1,6 +1,6 @@
 # Swap Season 26/27
 
-Take over a Premier League club, or build your own and send it in. Manage every match live, then build a career over many seasons. Plain HTML, CSS and JavaScript. No server, accounts or API keys.
+Take over a Premier League club, or build your own and send it in. Plan each match, make the touchline decisions, then build a career over many seasons. In your matches the plan counts for more than the ratings. Plain HTML, CSS and JavaScript. No server, accounts or API keys.
 
 - **Play online:** the website is the `docs/` folder, served by GitHub Pages.
 - **Play offline:** double-click `dist/index.html`, or install the website to your Home Screen.
@@ -9,7 +9,7 @@ Take over a Premier League club, or build your own and send it in. Manage every 
 
 1. Change files in `src/` (code, styles) or `src/data/league.json` (clubs, players, fixtures).
 2. Run `npm install` once, then `npm run build`. This rebuilds `docs/` and `dist/`.
-3. Run `npm test`.
+3. Run `npm test`, or `tests/all.sh` for every check.
 4. Commit and push to `main`. The website updates within a few minutes, and players see "A new version is ready".
 
 ## Keeping saves safe
@@ -18,7 +18,7 @@ Read the rules at the top of `src/js/store.js`. In short: never rename the stora
 
 ## Layout
 
-`src/js`: `rng` seeded random numbers · `team` formations and strength · `match` match engine · `season` season, table, transfers · `review` scouting and match reviews · `whatif` + `worker` 1,000-season runs · `store` saves · `career` board, morale, training, inbox, achievements, new seasons · `viz` shot maps and charts · `highlight` close-up clips of chances and goals · `sound` optional sounds · `setup`, `editor`, `matchview`, `seasonview`, `careerview`, `app` screens. `tools/`: data builder and icons. `tests/`: unit, season tuning, browser, offline/update and WebKit checks.
+`src/js`: `rng` seeded random numbers · `team` formations and strength · `match` match engine · `control` what each plan, instruction and habit is worth · `moments` touchline decisions · `season` season, table, transfers · `review` scouting and match reviews · `whatif` + `worker` 1,000-season runs · `store` saves · `career` board, morale, training, inbox, achievements, new seasons · `viz` shot maps and charts · `highlight` close-up clips of chances and goals · `sound` optional sounds · `dugout` tactics board, decisions, influence and skills · `setup`, `editor`, `matchview`, `seasonview`, `careerview`, `app` screens. `tools/`: data builder and icons. `tests/`: unit, season tuning, `control.mjs` (how much management matters), `physics.mjs` (goals never touch the goalkeeper, saves always do), browser, offline/update and WebKit checks.
 
 ## Data
 

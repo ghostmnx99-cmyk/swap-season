@@ -2,13 +2,14 @@
 import { hash, rng } from './rng.js';
 import { Match } from './match.js';
 import { review } from './review.js';
+import { newMg, fullStyle, learn, planKey, studied, changes, view } from './control.js';
 import { startCareer, afterRound, captainLift, potential, uplift, WIN1 } from './career.js';
 import { autoPick, pickBench, bestFormation, FORMATIONS, GROUP, MIN, counts, protectedReason, teamRating, xiList, strength, fit, TACTICS } from './team.js';
 export const YOU = 'YOU', GONE = 'OUT';
 const blank = () => ({ min: 0, g: 0, a: 0, cs: 0, y: 0, r: 0, rs: 0, rn: 0, mom: 0 });
 export const clubSquad = (G, id) => { const o = []; for (const p of G.plist) if (p.c === id) o.push(p); return o; };
 /** Rebuild lookup tables that are not stored in the save. */
-export function hydrate(G) { Object.defineProperty(G, 'plist', { value: Object.values(G.players), enumerable: false, configurable: true, writable: true }); Object.defineProperty(G, 'sq', { value: {}, enumerable: false, configurable: true, writable: true }); return G; }
+export function hydrate(G) { G.mg ||= newMg(); const y0 = G.clubs?.[YOU]; if (y0) { y0.tac = { ...TACTICS, ...y0.tac }; y0.roles ||= {}; if (!Object.keys(G.mg.fam).length && y0.formation) { G.mg.fam['f' + y0.formation] = 60; for (const k of ['press', 'line', 'build', 'tempo']) G.mg.fam[k + y0.tac[k]] = 55; } } Object.defineProperty(G, 'plist', { value: Object.values(G.players), enumerable: false, configurable: true, writable: true }); Object.defineProperty(G, 'sq', { value: {}, enumerable: false, configurable: true, writable: true }); return G; }
 export const squadOf = (G, id) => G.sq[id] || (G.sq[id] = clubSquad(G, id));
 export const dirty = (G) => { G.sq = {}; };
 export const xgAdj = (c, rating) => Math.max(-3, Math.min(3, ((c.xg[0] - c.xg[1]) - (rating - 80) * .09) * 2.2));
@@ -18,7 +19,7 @@ export const style = (id) => { const r = rng(hash('style', id)); const t = () =>
 /** opt: {data, removed, club, start:'md1'|'today', inherit, mode, budget, squad:[ids], team, seed} */
 export function newGame(opt) {
   const D = opt.data, seed = opt.seed ?? (Math.random() * 1e9 | 0), today = opt.start === 'today', from = today ? D.lastRound + 1 : 1;
-  const G = { v: 2, id: 's' + Date.now().toString(36) + (Math.random() * 1e4 | 0).toString(36), app: 'swap-season', created: new Date().toISOString(), dataVer: D.ver, seed, start: opt.start, from, inherit: !!opt.inherit, removed: opt.removed, mode: opt.mode, budget: opt.budget ?? null, bank: null, round: from, players: {}, clubs: {}, order: [], fx: [], moves: [], news: [], pos: {}, jan: { state: 'before', done: [] }, over: false, take: !!opt.take, maxSq: 25, lift: opt.lift || 0 };
+  const G = { v: 3, id: 's' + Date.now().toString(36) + (Math.random() * 1e4 | 0).toString(36), app: 'swap-season', created: new Date().toISOString(), dataVer: D.ver, seed, start: opt.start, from, inherit: !!opt.inherit, removed: opt.removed, mode: opt.mode, budget: opt.budget ?? null, bank: null, round: from, players: {}, clubs: {}, order: [], fx: [], moves: [], news: [], pos: {}, jan: { state: 'before', done: [] }, over: false, take: !!opt.take, maxSq: 25, lift: opt.lift || 0 };
   const mine = new Set(opt.squad);
   for (const q of D.players) {
     const p = { id: q.id, n: q.n, f: q.f, nat: q.nat, age: q.age, pos: q.pos.slice(), ovr: q.ovr, att: q.att, mid: q.mid, def: q.def, gk: q.gk, sta: q.sta, inj: q.inj, val: q.val, c0: q.c, s: blank(), fit: 100, form: 0 };
@@ -46,14 +47,14 @@ export function newGame(opt) {
   for (let r = 1; r < from; r++) recordPositions(G, r);
   if (opt.take && opt.mode === 'budget') G.bank = Math.round(Math.max(10, Math.min(140, (teamRating(squadOf(G, YOU), G.clubs[YOU].formation) - 74) * 9 + 12)));
   G.news.push({ r: from, t: opt.take ? `You are the new manager of ${opt.club.name}.` : `${opt.club.name} take the place of ${G.gone.name}.` });
-  startCareer(G); snap(G); return G;
+  startCareer(G); hydrate(G); snap(G); return G;
 }
 /** Keep a copy of the season's first day, so it can be replayed. */
 export function snap(G) { delete G.init; const s = JSON.stringify(G); G.init = { snap: s }; }
 /** Start the same season again, with the same squads. Same seed + same decisions = same results. */
 export function restart(G, seed) {
-  if (G.init.snap) { const N = JSON.parse(G.init.snap); N.init = G.init; N.seed = seed ?? N.seed; N.id = 's' + Date.now().toString(36) + (Math.random() * 1e4 | 0).toString(36); N.created = new Date().toISOString(); N.clubs[YOU].name = G.clubs[YOU].name; return hydrate(N); }
-  const N = JSON.parse(JSON.stringify(G)); N.seed = seed ?? G.seed; N.id = 's' + Date.now().toString(36) + (Math.random() * 1e4 | 0).toString(36); N.created = new Date().toISOString(); N.round = N.from; N.moves = []; N.news = [{ r: N.from, t: 'The season starts again.' }]; N.jan = { state: 'before', done: [] }; N.over = false; N.bank = N.init.bank; N.live = null; N.wi = null; startCareer(N);
+  if (G.init.snap) { const N = JSON.parse(G.init.snap); N.init = G.init; N.seed = seed ?? N.seed; N.id = 's' + Date.now().toString(36) + (Math.random() * 1e4 | 0).toString(36); N.created = new Date().toISOString(); N.clubs[YOU].name = G.clubs[YOU].name; if (N.v < G.v) N.v = G.v; return hydrate(N); }
+  const N = JSON.parse(JSON.stringify(G)); N.seed = seed ?? G.seed; N.id = 's' + Date.now().toString(36) + (Math.random() * 1e4 | 0).toString(36); N.created = new Date().toISOString(); N.round = N.from; N.moves = []; N.news = [{ r: N.from, t: 'The season starts again.' }]; N.jan = { state: 'before', done: [] }; N.over = false; N.bank = N.init.bank; N.live = null; N.wi = null; N.mg = newMg(); startCareer(N);
   N.clubs[YOU] = { ...JSON.parse(JSON.stringify(N.init.y)), name: G.clubs[YOU].name };
   for (const p of Object.values(N.players)) { p.c = p.cs; p.s = blank(); p.fit = 100; p.form = 0; p.mor = 65; delete p.hurt; delete p.sus; } for (const [id, s, h, u] of N.init.st) { const p = N.players[id]; p.s = { ...s }; if (h) p.hurt = h; if (u) p.sus = u; }
   N.fx = N.fx.map((f) => (f.real ? f : { i: f.i, r: f.r, d: f.d, h: f.h, a: f.a })); hydrate(N); for (const id of N.order) { if (id !== YOU) N.clubs[id].formation = bestFormation(squadOf(N, id)); N.pos[id] = (N.pos[id] || []).slice(0, N.from - 1); } return N;
@@ -96,23 +97,40 @@ export function lineup(G, id, r) {
   return { xi, bench: bench.slice(0, 9), formation: c.formation, changed };
 }
 export function formOf(G, id, r) { let n = 0, s = 0; for (let i = G.fx.length - 1; i >= 0 && n < 5; i--) { const f = G.fx[i]; if (f.r >= r || !f.sc || (f.h !== id && f.a !== id) || !counted(G, f, id)) continue; n++; const d = f.h === id ? f.sc[0] - f.sc[1] : f.sc[1] - f.sc[0]; s += d > 0 ? 3 : d === 0 ? 1 : 0; } return n < 3 ? 0 : (s / n - 1.4) / 1.6; }
+/** The plan an AI club will use against you. If you keep repeating yourself, they come prepared. */
+function rivalPlan(G, f, me, s, i) {
+  const tac = fullStyle(s.id, { ...G.clubs[s.id].tac, ment: s.tac.ment }); const n = studied(G.mg, G.clubs[YOU].tac); s.tac = tac; s.studied = n >= 4 ? 2 : n >= 3 ? 1 : 0; const wise = hash(G.seed, 'wise', f.i) % 100, k0 = s.studied ? s.studied + 1 : wise < 65 ? 1 : 0; if (!k0) return;
+  const V = (t) => view({ on: t.xi.map((p, k) => p && ({ p, slot: FORMATIONS[t.formation][k].p, i: k, e: p.fit ?? 100 })).filter(Boolean), formation: t.formation, tac: t.tac, adj: t.adj }), x = V(s), y = V(me); for (const c of changes(x, y, i === 1, ['press', 'line', 'build', 'tempo']).filter((q, k, l) => q.d > 0 && l.findIndex((z) => z.k === q.k) === k).slice(0, k0)) s.tac[c.k] = c.v;
+}
+/** Your half of the control layer for one match. */
+function control(G, f, i) {
+  const mg = G.mg, has = (k) => mg.perks.includes(k), pr = mg.prep; return { i, r: rng(hash(G.seed, 'mgr', f.i)), fam: mg.fam, now: pr === 'drill' ? 12 : 0, mot: has('motivator') ? 1.5 : 1, spirit: pr === 'spirit' ? .05 : 0, setUp: (pr === 'set' ? .05 : 0) + (has('setpiece') ? .03 : 0), setDn: (pr === 'dset' ? .045 : 0) + (has('organiser') ? .03 : 0), see: pr === 'study' || has('analyst'), study: pr === 'study', tire: has('fitness') ? .85 : 1 };
+}
 export function buildMatch(G, f) {
+  const my = f.h === YOU ? 0 : f.a === YOU ? 1 : -1, mg = my >= 0 && !(G.live && G.live.i === f.i && !G.live.mg);
   const side = (id) => { const c = G.clubs[id], L = lineup(G, id, f.r), xi = L.xi.filter(Boolean); const pen = c.you && xi.some((p) => p.id === c.pen) ? c.pen : xi.slice().sort((a, b) => b.att - a.att)[0].id;
     return { id, name: c.name, xi: L.xi, bench: L.bench, formation: L.formation, tac: { ...c.tac }, pen, adj: c.adj + (c.you ? captainLift(G, xi, f) : 0), form: formOf(G, id, f.r), ai: !c.you }; };
   const h = side(f.h), a = side(f.a);
   const lv = (s) => s.xi.reduce((t, p) => t + p.ovr, 0) / 11 + s.adj; const gap = lv(h) - lv(a) + 1.5;
   if (h.ai) h.tac.ment = gap < -6 ? -1 : gap > 5 ? 1 : 0; if (a.ai) a.tac.ment = gap > 6 ? -1 : gap < -5 ? 1 : 0;
-  return new Match(h, a, rng(hash(G.seed, 'm', f.i)), rng(hash(G.seed, 'loc', f.i)));
+  if (mg) { const me = my ? a : h, op = my ? h : a; me.roles = Object.fromEntries(Object.entries(G.clubs[YOU].roles || {}).filter(([id]) => me.xi.some((p) => p?.id === +id))); if (G.mg.prep === 'rest') me.lift = 6; rivalPlan(G, f, me, op, 1 - my); }
+  return new Match(h, a, rng(hash(G.seed, 'm', f.i)), rng(hash(G.seed, 'loc', f.i)), mg ? control(G, f, my) : null);
 }
 /** Store a finished match and update every player involved. */
 export function commit(G, f, M) {
-  if (f.sc) return; Object.assign(f, M.record()); if (f.h === YOU || f.a === YOU) { f.rev = review(G, f, M); f.sh = M.sh; f.mo = M.mo; }
+  if (f.sc) return; Object.assign(f, M.record()); if (f.h === YOU || f.a === YOU) { f.rev = review(G, f, M); f.sh = M.sh; f.mo = M.mo; if (M.mg) after(G, f, M); }
   M.s.forEach((s) => { for (const [id, l] of s.log) { const p = G.players[id], q = p.s; q.min += l.min; q.g += l.g; q.a += l.a; q.rs = +(q.rs + l.rt).toFixed(1); q.rn++; if (l.cs) q.cs++; if (M.mom === id) q.mom++;
     p.form = +Math.max(-2, Math.min(2, p.form * .7 + (l.rt - 6.8) * .45)).toFixed(2);
     p.fit = Math.max(35, Math.round(p.fit - l.min / 90 * (l.slot === 'GK' ? 6 : 27 * (1.7 - p.sta / 100) * (1 + .15 * (s.tac.press - 1)))));
     if (l.r) { q.r++; p.sus = Math.max(p.sus || 0, f.r + 1 + (l.r === 2 ? 3 : 1)); }
     else if (l.y) { q.y++; const n = q.y === 5 && f.r <= 19 ? 1 : q.y === 10 && f.r <= 32 ? 2 : q.y === 15 ? 3 : 0; if (n) p.sus = Math.max(p.sus || 0, f.r + 1 + n); }
     if (l.inj) p.hurt = Math.max(p.hurt || 0, f.r + 1 + l.inj); } });
+}
+/** What the manager takes away from a match: experience, habits and players who know the plan better. */
+function after(G, f, M) {
+  const mg = G.mg, i = M.mg.i, s = M.s[i], t = G.clubs[YOU], d = M.score[i] - M.score[1 - i], inf = Object.fromEntries(Object.entries(M.infl).map(([k, v]) => [k, +v.toFixed(2)])), tot = +M.influence().toFixed(2), right = M.calls.filter((c) => c.g === 2).length;
+  f.mg = { inf, tot, calls: M.calls, xp: (d > 0 ? 40 : d === 0 ? 18 : 8) + right * 5 + Math.max(0, Math.round(tot * 20)) }; mg.xp += f.mg.xp; mg.tot = +(mg.tot + tot).toFixed(2); mg.n++; const first = M.seg[0].tac[i];
+  learn(mg, first.formation, first, (mg.prep === 'drill' ? 11 : 7) * (mg.perks.includes('teacher') ? 2 : 1)); mg.hab.push(planKey(first)); if (mg.hab.length > 5) mg.hab.shift();
 }
 const day = (d) => Date.parse(d.slice(0, 10) + 'T00:00:00Z') / 864e5;
 export const roundFx = (G, r) => G.fx.filter((f) => f.r === r);
@@ -156,7 +174,7 @@ export function tidyTeam(G) {
 /** Transfers are allowed in January, and before and just after the start of later seasons. */
 export const winOpen = (G) => G.jan.state === 'open' || G.jan.state === 'summer';
 const movedNow = (G, p) => G.moves.some((m) => m.p === p.id && (m.w || 'open') === G.jan.state);
-export const askingPrice = (G, p) => +(p.val * (p.c === GONE ? 1 : 1.25)).toFixed(1);
+export const askingPrice = (G, p) => +(p.val * (p.c === GONE ? 1 : 1.25) * (G.mg?.perks.includes('dealer') ? .9 : 1)).toFixed(1);
 export function buyCheck(G, p) {
   if (!winOpen(G)) return 'The window is closed'; if (p.c === YOU) return 'Already yours'; if (squadOf(G, YOU).length >= (G.maxSq || 25)) return `Your squad is full (${G.maxSq || 25})`;
   if (movedNow(G, p)) return 'Has already moved in this window';

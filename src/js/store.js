@@ -6,12 +6,14 @@
 import { hash } from './rng.js';
 import { hydrate, audit, YOU } from './season.js';
 import { startCareer, potential } from './career.js';
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 const DB = 'swap-season', STORE = 'games', LS = 'swap-season:';
 /** MIGRATIONS[n] turns a version n game into version n+1. */
 export const MIGRATIONS = {
   // version 2 added careers: morale, potential, the board, inbox and achievements
   1: (g) => { for (const p of Object.values(g.players)) { p.mor = 65; p.pot = potential(p); } g.maxSq = 25; g.take = false; hydrate(g); startCareer(g); return g; },
+  // version 3 added the manager's control layer: plan familiarity, preparation, instructions and skills (hydrate fills them in)
+  2: (g) => hydrate(g),
 };
 export class SaveError extends Error {}
 export function upgrade(raw, migrations = MIGRATIONS, target = SAVE_VERSION) {
@@ -19,7 +21,7 @@ export function upgrade(raw, migrations = MIGRATIONS, target = SAVE_VERSION) {
   if (raw.v > target) throw new SaveError('This save was made by a newer version of the game. Update the game here first, then import it again.');
   let g = raw; while (g.v < target) { const f = migrations[g.v]; if (!f) throw new SaveError('This save is too old to open.'); g = f(g); g.v++; }
   // tolerate fields added later within the same version
-  g.moves ||= []; g.news ||= []; g.pos ||= {}; g.jan ||= { state: 'before', done: [] }; const y = g.clubs[YOU]; y.tac = { ment: 0, press: 1, tempo: 1, focus: 1, ...y.tac };
+  g.moves ||= []; g.news ||= []; g.pos ||= {}; g.jan ||= { state: 'before', done: [] }; const y = g.clubs[YOU]; y.tac = { ment: 0, press: 1, tempo: 1, focus: 1, line: 1, build: 1, ...y.tac };
   return hydrate(g);
 }
 let dbp = null;

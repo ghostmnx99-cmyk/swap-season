@@ -25,7 +25,7 @@ export function fit(p, slot) {
   for (const q of p.pos) b = Math.max(b, (NEAR[q] && NEAR[q][slot]) || .74);
   return b;
 }
-const W = { GK: [0, 0, 0], CB: [.15, .35, 1.1], RB: [.45, .6, .9], LB: [.45, .6, .9], DM: [.3, 1, .8], CM: [.6, 1.1, .5], AM: [1, .9, .15], RW: [1.05, .5, .2], LW: [1.05, .5, .2], ST: [1.35, .25, .1] };
+export const W = { GK: [0, 0, 0], CB: [.15, .35, 1.1], RB: [.45, .6, .9], LB: [.45, .6, .9], DM: [.3, 1, .8], CM: [.6, 1.1, .5], AM: [1, .9, .15], RW: [1.05, .5, .2], LW: [1.05, .5, .2], ST: [1.35, .25, .1] };
 const ZONE = { RB: [0, 2], LB: [0, 2], RW: [0], LW: [0], CB: [3], DM: [3], CM: [1], AM: [1], ST: [1] };
 const REF = [0, 0, 0]; for (const s of FORMATIONS['4-3-3']) for (let k = 0; k < 3; k++) REF[k] += W[s.p][k];
 const energy = (e) => .86 + .14 * Math.min(1, e / 90);
@@ -41,13 +41,15 @@ export function strength(list, adj = 0) {
   const n = (v, w, k) => (w ? v / w * Math.pow(w / REF[k], .33) : 20) + adj;
   return { A: n(a, wa, 0), M: n(m, wm, 1), D: .72 * n(d, wd, 2) + .28 * (g + adj), z: [0, 1, 2, 3].map((k) => (z[k * 2 + 1] ? z[k * 2] / z[k * 2 + 1] : 66)) };
 }
-export const TACTICS = { ment: 0, press: 1, tempo: 1, focus: 1 };
+export const TACTICS = { ment: 0, press: 1, tempo: 1, focus: 1, line: 1, build: 1 };
 export const MENT = ['Very defensive', 'Defensive', 'Balanced', 'Attacking', 'All-out attack'];
 export const PRESS = ['Sit off', 'Standard', 'High press'];
 export const TEMPO = ['Patient', 'Standard', 'Fast'];
-export const FOCUS = ['Through the middle', 'Mixed', 'Down the wings'];
+export const FOCUS = ['Through the middle', 'Mixed', 'Down the wings', 'Down the left', 'Down the right'];
+export const LINE = ['Deep', 'Standard', 'High'];
+export const BUILD = ['Short passing', 'Mixed', 'Direct'];
 /** How much an attacking focus gains or loses against this defence (about -0.09 to +0.09). */
-export function focusEdge(x, y, focus) { const f = focus - 1; return f ? Math.max(-.09, Math.min(.09, f * ((x.z[0] - x.z[1]) + (y.z[3] - y.z[2])) * .012)) : 0; }
+export function focusEdge(x, y, focus) { const f = focus > 1 ? 1 : focus - 1; return f ? Math.max(-.09, Math.min(.09, f * ((x.z[0] - x.z[1]) + (y.z[3] - y.z[2])) * .012)) : 0; }
 export const K = { base: 1.32, home: 1.13, away: .91, a: .0392, m: .0154, offset: 1.6 };
 /** Expected goals for both sides. ctx: {form:[h,a]} form in -1..1 */
 export function xgoals(h, a, th, ta, form = [0, 0], home = true) {

@@ -1,7 +1,10 @@
 // Fast repeated seasons. Uses the same expected-goals formula as the full match engine, with
 // sampled line-ups so squad depth and injuries matter, then draws Poisson scores.
 import { rng, hash } from './rng.js';
-import { autoPick, bestFormation, strength, xgoals, xiList, TACTICS } from './team.js';
+import { QUALITY } from './control.js';
+import { autoPick, bestFormation, strength, xgoals, xiList, TACTICS, K } from './team.js';
+// In the manager's own matches squad gaps count for less (see control.js). These match an average manager over a season.
+const LIFT = +(globalThis.LIFT_TEST ?? 1.06), CUT = 1;
 /** clubs: [{id, adj, tac, squad:[players], formation?}], fx: [{h,a,sc?,skip?}] with club indexes. */
 export function prepare(clubs, seed) {
   return clubs.map((c) => {
@@ -14,7 +17,7 @@ export function prepare(clubs, seed) {
   });
 }
 export function simMany(clubs, fx, n, seed, onProgress) {
-  const N = clubs.length, S = prepare(clubs, 'fixed'), r = rng(seed), pos = clubs.map(() => new Int32Array(N)), pts = new Float64Array(N), champPts = [], goals = [0, 0, 0], res = [0, 0, 0];
+  const me = clubs.findIndex((c) => c.id === 'YOU'), N = clubs.length, S = prepare(clubs, 'fixed'), r = rng(seed), pos = clubs.map(() => new Int32Array(N)), pts = new Float64Array(N), champPts = [], goals = [0, 0, 0], res = [0, 0, 0];
   const P = new Int32Array(N), GF = new Int32Array(N), GA = new Int32Array(N), base = [new Int32Array(N), new Int32Array(N), new Int32Array(N)], todo = [];
   const add = (p, f, a, h, w, x, y, sk) => { if (sk !== h) { f[h] += x; a[h] += y; p[h] += x > y ? 3 : x === y ? 1 : 0; } if (sk !== w) { f[w] += y; a[w] += x; p[w] += y > x ? 3 : x === y ? 1 : 0; } };
   for (const f of fx) if (f.sc) add(base[0], base[1], base[2], f.h, f.a, f.sc[0], f.sc[1], f.skip ?? -1); else todo.push(f);
@@ -23,7 +26,7 @@ export function simMany(clubs, fx, n, seed, onProgress) {
     P.set(base[0]); GF.set(base[1]); GA.set(base[2]); for (let i = 0; i < N; i++) { sea[i] = r.norm() * 1.15; tb[i] = r(); }
     for (const f of todo) {
       const h = S[f.h], a = S[f.a], x = h.v[r.int(14)], y = a.v[r.int(14)], u = sea[f.h] - sea[f.a];
-      const l = xgoals(x, y, h.tac, a.tac), z = Math.exp(u * .05 + Math.log(l[0] / l[1]) * .035); /* the extra term stands in for form and in-game changes */ const g = r.pois(l[0] * z), q = r.pois(l[1] / z);
+      const l = xgoals(x, y, h.tac, a.tac); if (f.h === me || f.a === me) { const q = f.h === me ? LIFT : 1 / LIFT; l[0] = K.base * K.home * CUT * Math.pow(l[0] / K.base / K.home, QUALITY) * q; l[1] = K.base * K.away * CUT * Math.pow(l[1] / K.base / K.away, QUALITY) / q; } const z = Math.exp(u * .05 + Math.log(l[0] / l[1]) * .035); /* the extra term stands in for form and in-game changes */ const g = r.pois(l[0] * z), q = r.pois(l[1] / z);
       add(P, GF, GA, f.h, f.a, g, q, -1); goals[0] += g; goals[1] += q; goals[2]++; res[g > q ? 0 : g === q ? 1 : 2]++;
     }
     ord.sort((i, j) => P[j] - P[i] || (GF[j] - GA[j]) - (GF[i] - GA[i]) || GF[j] - GF[i] || tb[j] - tb[i]);
