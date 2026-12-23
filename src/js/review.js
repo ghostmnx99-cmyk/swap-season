@@ -1,7 +1,7 @@
 // Scouting before a match and an honest review afterwards. Everything here is read from the same
 // numbers the match engine used, so "what worked" is what really moved the expected goals.
 import { fit, FORMATIONS, strength, xiList } from './team.js';
-import { view, outlook, reasons, changes, winOdds, tname, planWorth, familiarity, studied, GROUPS } from './control.js';
+import { view, outlook, reasons, changes, winOdds, advise, tname, planWorth, familiarity, studied, GROUPS } from './control.js';
 const YOU = 'YOU', low = (s) => s[0].toLowerCase() + s.slice(1), sg = (v) => `${v > 0 ? '+' : '−'}${Math.abs(v).toFixed(2)}`;
 export function review(G, f, M) {
   const s = f.h === YOU ? 0 : 1, o = 1 - s, me = M.s[s], op = M.s[o], seg = M.seg, t0 = seg[0].tac[s], good = [], bad = [], next = [], V = M.v0 || M.s.map((x, i) => view({ on: x.on, formation: x.formation, tac: seg[0].tac[i], adj: x.adj || 0 }));
@@ -36,11 +36,8 @@ export function tacticRecord(G) {
 }
 /** Everything the pre-match page needs, read from the match exactly as it will start. */
 export function scout(M, s, league) {
-  const V = M.views(), a = V[s], b = V[1 - s], home = s === 0, q = outlook(a, b, home, M.s[s].form || 0, M.s[1 - s].form || 0), rank = (k) => league.filter((z) => z[k] > b.str[k] + .001).length + 1, tips = [], T = b.tac;
-  if (T.press === 2) tips.push('They press high. Direct passing or a fast tempo goes past it. Short, slow passing plays into it.'); else if (T.press === 0) tips.push('They sit off and wait. You will have time to pass the ball.');
-  if (T.line === 2) tips.push('Their defence plays a high line. There is space behind for a fast tempo and direct passing.'); else if (T.line === 0) tips.push('Their defence sits deep. Be patient and pass short; long balls and rushing will not work.');
-  if (T.build === 0) tips.push('They pass short from the back. A high press can win the ball close to their goal.'); else if (T.build === 2) tips.push('They go long. Pressing high is wasted energy, and a high line is a risk.');
-  if (T.tempo === 2 && T.line !== 2) tips.push('They attack at speed, so a high line is dangerous.'); const d = b.S.mid - a.S.mid; if (d > 0) tips.push(`They have ${d} more in midfield than you. Another shape would even that up.`);
-  if (M.s[1 - s].studied) tips.push('They have studied your last few matches and prepared for your usual plan. Change something.');
-  return { a, b, q, tips, why: reasons(q, 8), rank: { A: rank('A'), M: rank('M'), D: rank('D') }, odds: winOdds(q.x, q.y), worth: planWorth(a, b, home), best: changes(a, b, home)[0] };
+  const V = M.views(), a = V[s], b = V[1 - s], home = s === 0, q = outlook(a, b, home, M.s[s].form || 0, M.s[1 - s].form || 0), rank = (k) => league.filter((z) => z[k] > b.str[k] + .001).length + 1, tips = [];
+  const d = b.S.mid - a.S.mid; if (d > 0) tips.push(`They have ${d} more in midfield than your ${M.s[s].formation}. Another formation would even that up.`);
+  if (M.s[1 - s].studied) tips.push('They have worked on stopping the plan you usually play.');
+  return { a, b, q, tips, adv: advise(a, b, home), why: reasons(q, 8), rank: { A: rank('A'), M: rank('M'), D: rank('D') }, odds: winOdds(q.x, q.y), worth: planWorth(a, b, home) };
 }

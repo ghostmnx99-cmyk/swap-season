@@ -3,8 +3,8 @@
  "private": true,
  "type": "module",
  "devDependencies": {
-  "@fontsource/barlow": "^5.3.1",
-  "@fontsource/barlow-condensed": "^5.3.1",
+  "@fontsource/archivo-narrow": "^5.3.1",
+  "@fontsource/libre-franklin": "^5.3.1",
   "esbuild": "^0.28.2"
  },
  "scripts": {

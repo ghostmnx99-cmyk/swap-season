@@ -26,7 +26,7 @@ export const ROLES = {
 };
 export const PREP = {
   drill: ['Rehearse the plan', 'The players know your plan better, now and in future matches.'],
-  study: ['Study the opponent', 'See the odds on every touchline decision, and the best single change to your plan.'],
+  study: ['Study the opponent', 'See the odds on every touchline decision.'],
   set: ['Attacking set pieces', 'Your corners and free kicks are more dangerous.'],
   dset: ['Defending set pieces', 'Their corners, free kicks and breaks are less dangerous.'],
   rest: ['Rest the legs', 'Everyone starts fresher.'],
@@ -49,6 +49,8 @@ export function learn(mg, formation, tac, gain) { const used = new Set(['f' + fo
 export const planKey = (tac) => [tac.press, tac.line, tac.build, tac.tempo, tac.focus].join('');
 /** Opponents watch your recent matches. How many of the last five used today's plan? */
 export const studied = (mg, tac) => mg.hab.slice(-5).filter((x) => x === planKey(tac)).length;
+/** The plan you have used most in the last five matches, and how often: all an opponent can prepare for. */
+export function usual(mg) { const l = mg.hab.slice(-5), n = (k) => l.filter((x) => x === k).length, k = l.slice().sort((a, b) => n(b) - n(a) || l.lastIndexOf(b) - l.lastIndexOf(a))[0]; if (!k) return { n: 0, tac: { ...TACTICS } }; const [press, line, build, tempo, focus] = [...k].map(Number); return { n: n(k), tac: { ...TACTICS, press, line, build, tempo, focus } }; }
 
 // --- shape and lanes ---------------------------------------------------------
 /** Attack and defence in each lane, seen from this team: [left, centre, right]. */
@@ -113,6 +115,13 @@ export function reasons(q, n = 6) { const m = new Map(); for (const [l, s] of [[
 export const planWorth = (x, y, home) => { const q = outlook(x, y, home), z = outlook({ ...x, tac: TACTICS, roles: {} }, y, home); return q.x - q.y - z.x + z.y; };
 /** Every single change to a plan and what it would be worth, best first. */
 export function changes(x, y, home, keys = ['press', 'line', 'build', 'tempo', 'focus']) { const q = outlook(x, y, home), now = q.x - q.y, o = []; for (const k of keys) for (const v of k === 'ment' ? [-2, -1, 0, 1, 2] : k === 'focus' ? [0, 1, 2, 3, 4] : [0, 1, 2]) if (v !== x.tac[k]) { const t = outlook({ ...x, tac: { ...x.tac, [k]: v } }, y, home); o.push({ k, v, d: t.x - t.y - now }); } return o.sort((a, b) => b.d - a.d); }
+/** The best settings against this opponent. It does not depend on the plan you have chosen, so the advice stays put while you change things. */
+export function advise(x, y, home) {
+  const X = { ...x, roles: {}, fam: null, mods: [] }, f = (t) => { const q = outlook({ ...X, tac: t }, y, home); return q.x - q.y; }; let best = null, top = -99;
+  for (let i = 0; i < 405; i++) { const t = { ment: 0, press: i % 3, line: Math.floor(i / 3) % 3, build: Math.floor(i / 9) % 3, tempo: Math.floor(i / 27) % 3, focus: Math.floor(i / 81) }, v = f(t); if (v > top + 1e-9) { top = v; best = t; } }
+  const q = outlook({ ...X, tac: best }, y, home), own = [...q.a.filter((e) => e.own).map((e) => [e, e.v]), ...q.b.filter((e) => !e.own).map((e) => [e, -e.v])];
+  return ['press', 'line', 'build', 'tempo', 'focus'].map((k) => { const alt = k === 'focus' ? [0, 1, 2, 3, 4] : [0, 1, 2], w = top - Math.max(...alt.filter((v) => v !== best[k]).map((v) => f({ ...best, [k]: v }))), why = own.filter(([e, v]) => e.k === k && v > .02).sort((a, b) => b[1] - a[1])[0]; return { k, v: best[k], w, why: why ? why[0].t : '' }; }).filter((e) => e.w > .015).sort((a, b) => b.w - a.w);
+}
 export const winOdds = (x, y) => { const p = (l) => { const o = [Math.exp(-l)]; for (let i = 1; i < 10; i++) o.push(o[i - 1] * l / i); return o; }, a = p(x), b = p(y); let W2 = 0, D = 0, L = 0; a.forEach((u, i) => b.forEach((v, j) => { if (i > j) W2 += u * v; else if (i === j) D += u * v; else L += u * v; })); const t = W2 + D + L; return [W2 / t, D / t, L / t]; };
 /** Where the manager's influence comes from: goals added or saved over 90 minutes by each group of choices. */
 export const GROUPS = { plan: 'Your plan', people: 'Player instructions', words: 'Talks and shouts', prep: 'Preparation', calls: 'Touchline decisions' };

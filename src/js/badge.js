@@ -1,4 +1,4 @@
-// Simple generated badges. No official crests are used anywhere.
+// Simple generated badges. The game contains no official crests. Players can add their own pictures, which stay on their device.
 import { hash } from './rng.js';
 export const SHAPES = { shield: 'M50 4 92 14v38c0 24-18 37-42 45C26 89 8 76 8 52V14Z', round: 'M50 4a46 46 0 1 1 0 92 46 46 0 0 1 0-92Z', hex: 'M50 3 91 26v48L50 97 9 74V26Z', diamond: 'M50 2 95 50 50 98 5 50Z', banner: 'M12 5h76v90L50 78 12 95Z' };
 export const PATTERNS = { plain: '', halves: '<path d="M50 0h50v100H50z"/>', stripes: '<path d="M20 0h12v100H20zM44 0h12v100H44zM68 0h12v100H68z"/>', hoops: '<path d="M0 20h100v12H0zM0 44h100v12H0zM0 68h100v12H0z"/>', sash: '<path d="M0 8 0 36 100 96V66Z"/>', quarters: '<path d="M50 0h50v50H50zM0 50h50v50H0z"/>', chevron: '<path d="M0 68 50 32l50 36v24L50 56 0 92Z"/>', band: '<path d="M0 36h100v28H0z"/>' };
@@ -20,7 +20,11 @@ export function badge(b, cls = 'bdg', label = '') {
   const t = String(b.text || '').replace(/[^\p{L}\p{N}]/gu, '').slice(0, 3);
   return `<svg class="${cls}" viewBox="0 0 100 100" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'}><clipPath id="${id}"><path d="${s}"/></clipPath><g clip-path="url(#${id})"><path fill="${c1}" d="M0 0h100v100H0z"/><g fill="${c2}">${has(PATTERNS, b.pattern) ? PATTERNS[b.pattern] : ''}</g></g><path d="${s}" fill="none" stroke="${safe(b.rim, c2)}" stroke-width="5"/><path d="${s}" fill="none" stroke="rgba(120,130,145,.7)" stroke-width="1.500"/><g fill="${c3}" stroke="${c1}" stroke-width="${b.emblem && b.emblem !== 'none' ? 1.500 : 0}">${has(EMBLEMS, b.emblem) ? EMBLEMS[b.emblem] : ''}</g>${t ? `<text x="50" y="${b.emblem && b.emblem !== 'none' ? 90 : 62}" text-anchor="middle" font-family="Barlow Condensed,Arial Narrow,sans-serif" font-weight="700" font-size="${b.emblem && b.emblem !== 'none' ? 14 : 36}" fill="${c3}" stroke="${c1}" stroke-width="3" paint-order="stroke">${t}</text>` : ''}</svg>`;
 }
+let own = {}; const PNG = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/;
+/** Pictures the player has added on this device: { clubId: data URL }. */
+export const setOwn = (o) => { own = Object.fromEntries(Object.entries(o || {}).filter(([, u]) => PNG.test(u))); return own; };
 export function clubBadge(c, cls) {
+  const u = !c.badge && Object.prototype.hasOwnProperty.call(own, c.orig || c.id) && own[c.orig || c.id]; if (u) return `<img class="${cls || 'bdg'}" src="${u}" alt="">`;
   if (c.badge) return badge({ ...c.badge, c1: c.c1, c2: c.c2 }, cls);
   const h = hash('badge', c.orig || c.id); return badge({ shape: ['shield', 'round', 'hex', 'shield', 'round'][h % 5], pattern: ['halves', 'stripes', 'hoops', 'sash', 'quarters', 'chevron', 'band'][(h >> 4) % 7], c1: c.c1, c2: c.c2 }, cls);
 }

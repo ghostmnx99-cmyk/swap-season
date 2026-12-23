@@ -2,7 +2,7 @@
 import { hash, rng } from './rng.js';
 import { Match } from './match.js';
 import { review } from './review.js';
-import { newMg, fullStyle, learn, planKey, studied, changes, view } from './control.js';
+import { newMg, fullStyle, learn, planKey, studied, usual, changes, view } from './control.js';
 import { startCareer, afterRound, captainLift, potential, uplift, WIN1 } from './career.js';
 import { autoPick, pickBench, bestFormation, FORMATIONS, GROUP, MIN, counts, protectedReason, teamRating, xiList, strength, fit, TACTICS } from './team.js';
 export const YOU = 'YOU', GONE = 'OUT';
@@ -99,8 +99,9 @@ export function lineup(G, id, r) {
 export function formOf(G, id, r) { let n = 0, s = 0; for (let i = G.fx.length - 1; i >= 0 && n < 5; i--) { const f = G.fx[i]; if (f.r >= r || !f.sc || (f.h !== id && f.a !== id) || !counted(G, f, id)) continue; n++; const d = f.h === id ? f.sc[0] - f.sc[1] : f.sc[1] - f.sc[0]; s += d > 0 ? 3 : d === 0 ? 1 : 0; } return n < 3 ? 0 : (s / n - 1.4) / 1.6; }
 /** The plan an AI club will use against you. If you keep repeating yourself, they come prepared. */
 function rivalPlan(G, f, me, s, i) {
-  const tac = fullStyle(s.id, { ...G.clubs[s.id].tac, ment: s.tac.ment }); const n = studied(G.mg, G.clubs[YOU].tac); s.tac = tac; s.studied = n >= 4 ? 2 : n >= 3 ? 1 : 0; const wise = hash(G.seed, 'wise', f.i) % 100, k0 = s.studied ? s.studied + 1 : wise < 65 ? 1 : 0; if (!k0) return;
-  const V = (t) => view({ on: t.xi.map((p, k) => p && ({ p, slot: FORMATIONS[t.formation][k].p, i: k, e: p.fit ?? 100 })).filter(Boolean), formation: t.formation, tac: t.tac, adj: t.adj }), x = V(s), y = V(me); for (const c of changes(x, y, i === 1, ['press', 'line', 'build', 'tempo']).filter((q, k, l) => q.d > 0 && l.findIndex((z) => z.k === q.k) === k).slice(0, k0)) s.tac[c.k] = c.v;
+  const tac = fullStyle(s.id, { ...G.clubs[s.id].tac, ment: s.tac.ment }), old = G.live?.i === f.i && G.live.mg === 1, U = usual(G.mg), n = old ? studied(G.mg, G.clubs[YOU].tac) : U.n; s.tac = tac; s.studied = n >= 4 ? 2 : n >= 3 ? 1 : 0; const wise = hash(G.seed, 'wise', f.i) % 100, k0 = s.studied ? s.studied + 1 : wise < 65 ? 1 : 0; if (!k0) return;
+  // they prepare for what you usually do. What you pick today is news to them, so your choices never change their plan. (A match saved under the old rules finishes on them.)
+  const V = (t) => view({ on: t.xi.map((p, k) => p && ({ p, slot: FORMATIONS[t.formation][k].p, i: k, e: p.fit ?? 100 })).filter(Boolean), formation: t.formation, tac: t.tac, adj: t.adj }), x = V(s), y = old ? V(me) : { ...x, tac: U.tac }; for (const c of changes(x, y, i === 1, ['press', 'line', 'build', 'tempo']).filter((q, k, l) => q.d > 0 && l.findIndex((z) => z.k === q.k) === k).slice(0, k0)) s.tac[c.k] = c.v;
 }
 /** Your half of the control layer for one match. */
 function control(G, f, i) {
