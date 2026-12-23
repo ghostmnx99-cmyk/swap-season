@@ -43,12 +43,17 @@ export function review(G, f, M) {
     );
   }
   if (M.mg) {
-    const miss = M.calls.filter((c) => c.g === 0);
-    const hit = M.calls.filter((c) => c.g === 2);
-    if (hit.length) good.push(`${hit.length} of your ${M.calls.length} touchline decisions were the right call.`);
-    const scored = M.calls.find((c) => c.r === 'goal' && c.g === 2 && !/to them|against/.test(c.t));
-    if (scored) good.push(`Your call on ${scored.m}' led to a goal: ${low(scored.o)}.`);
-    if (miss.length) bad.push(`On ${miss[0].m}' ("${miss[0].t}") the better answer was: ${low(miss[0].b)}.`);
+    const own = M.calls.filter((c) => !c.au);
+    const miss = own.filter((c) => c.g === 0);
+    const hit = own.filter((c) => c.g === 2);
+    if (hit.length) {
+      good.push(
+        `${hit.length} of your ${own.length} touchline decision${own.length === 1 ? ' was' : 's were'} the right call.`,
+      );
+    }
+    const scored = own.find((c) => c.r === 'goal' && c.g === 2 && !/to them|against/.test(c.t));
+    if (scored) good.push(`Your call on ${scored.m}' led to a goal: ${scored.o}.`);
+    if (miss.length) bad.push(`On ${miss[0].m}' ("${miss[0].t}") the better answer was: ${miss[0].b}.`);
     if (x.fam < 45) {
       next.push('The players do not know this plan well yet. Use it more often, or rehearse it before a match.');
     }

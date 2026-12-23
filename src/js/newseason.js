@@ -1,4 +1,5 @@
 // The summer between two seasons: verdicts, job offers, promotions, and a new squad list for everyone.
+import { openChapter } from './chapters.js';
 import { rng, hash } from './rng.js';
 import {
   YOU,
@@ -426,6 +427,8 @@ export function nextSeason(G0, job) {
     subj: `Your target for ${seasonName(G)}`,
     text: `${GOALS[c.goal]}. ${G.bank !== null ? `You have £${G.bank}m to spend. ` : ''}The summer window is open until 1 September.`,
   });
+  G.ch = { now: null, hist: G.ch?.hist || [], aces: G.ch?.aces || [], offer: null };
+  openChapter(G);
   snap(G);
   return G;
 }

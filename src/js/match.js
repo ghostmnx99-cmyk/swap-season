@@ -6,6 +6,7 @@
 import { rng } from './rng.js';
 import { strength, xgoals, FORMATIONS, fit, GROUP, autoPick } from './team.js';
 import { view, outlook, influence, familiarity, GROUPS } from './control.js';
+import { LIVE } from './aces.js';
 import { MOMENTS, SLOTS, worth, penalty } from './moments.js';
 const SHOOT = { GK: 0, CB: 0.35, RB: 0.4, LB: 0.4, DM: 0.5, CM: 0.85, AM: 1.5, RW: 1.75, LW: 1.75, ST: 2.45 };
 const MAKE = { GK: 0.05, CB: 0.25, RB: 0.95, LB: 0.95, DM: 0.7, CM: 1.25, AM: 1.9, RW: 1.8, LW: 1.8, ST: 0.95 };
@@ -181,6 +182,28 @@ export class Match {
     }
     return false;
   }
+  /** A pause to take stock: the most useful question about how the match is going. */
+  brief(late) {
+    if (this.pend || this.done || !this.mg) return false;
+    return this.decide(
+      late
+        ? ['behind', 'ahead', 'pressure', 'tired', 'target', 'react']
+        : ['pressure', 'react', 'target', 'tired', 'behind'],
+    );
+  }
+  /** Play an ace: one per match. */
+  ace(k) {
+    const m = this.mg;
+    if (!m || this.pend || this.done || this.aced || !LIVE[k]) return false;
+    this.add({ t: 'ace', s: m.i, k, o: LIVE[k].name });
+    if (LIVE[k].use(this, m.i) === false) {
+      this.ev.pop();
+      return false;
+    }
+    this.aced = k;
+    this.recalc();
+    return true;
+  }
   /** Answer the waiting decision with option k, or 'auto' for the assistant. */
   choose(k) {
     const q = this.pend?.mom;
@@ -188,7 +211,8 @@ export class Match {
     const m = this.mg;
     const i = m.i;
     const n0 = this.ev.length;
-    if (k === 'auto') k = m.r() < 0.15 ? q.best : m.r.int(q.opts.length);
+    const au = k === 'auto';
+    if (au) k = m.r() < 0.15 ? q.best : m.r.int(q.opts.length);
     const o = q.opts[k];
     if (!o) return false;
     this.pend = null;
@@ -208,9 +232,10 @@ export class Match {
       v: +(W[k] - avg).toFixed(3),
       x: q.opts.map((z) => (z.eff.pen ? z.eff.pen.x : z.eff.shot ? z.eff.shot.x : null)),
     };
+    if (au) call.au = 1;
     this.calls.push(call);
     if (!e.mod) this.infl.calls += W[k] - avg;
-    this.add({ t: 'call', s: i, k: q.kind, o: o.t, g, ti: q.title });
+    this.add({ t: 'call', s: i, k: q.kind, o: o.t, g, ti: q.title, au });
     if (e.tac) {
       Object.assign(this.s[i].tac, e.tac);
       this.recalc();

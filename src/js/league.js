@@ -25,6 +25,7 @@ import { editor } from './editor.js';
 import { teamCtx } from './matchday.js';
 import { trainCard, moral } from './careerview.js';
 import { shotsBox } from './viz.js';
+import { posChart, record } from './hub.js';
 
 A.playerShots = (p) => {
   const n = A.G.fx.reduce((t, f) => t + (f.sh ? f.sh.filter((h) => h.p === p.id).length : 0), 0);
@@ -73,7 +74,7 @@ export function tableView() {
     v,
     'Matches counted',
   )}</div></div><div class="card tw" style="padding:8px 10px"><table><thead><tr><th class="t">#</th><th class="t">Club</th><th>P</th><th class="hs">W</th><th class="hs">D</th><th class="hs">L</th><th class="hs">GF</th><th class="hs">GA</th><th>GD</th><th>Pts</th><th class="t">Form</th></tr></thead><tbody>${T.map((t) => `<tr class="${t.id === YOU ? 'you ' : ''}${v ? '' : 'z-' + zone(t.pos)}"><td class="ps">${t.pos}</td><td class="t" style="max-width:0;width:100%;min-width:104px">${clubCell(t.id)}</td><td>${t.p}</td><td class="hs">${t.w}</td><td class="hs">${t.d}</td><td class="hs">${t.l}</td><td class="hs">${t.gf}</td><td class="hs">${t.ga}</td><td>${t.gd > 0 ? '+' : ''}${t.gd}</td><td class="b">${t.pts}</td><td class="t">${formPills(t.form)}</td></tr>`).join('')}</tbody></table></div>
-  <div class="key"><span><i style="background:#2370cd"></i>Champions League (1–4)</span><span><i style="background:#f08c1c"></i>Europa League (5–6)</span><span><i style="background:#1c9e7a"></i>Conference League (7)</span><span><i style="background:#d5433f"></i>Relegation (18–20)</span></div><p class="sm muted">Level on points: goal difference, then goals scored, then head-to-head points, then head-to-head away goals. Sixth and seventh place assume the domestic cups are won by clubs already in Europe.${G.start === 'today' && !G.inherit ? ` You started on 0, so results ${esc(G.gone.name)} had before the swap count only for their opponents.` : ''}</p></div>`;
+  <div class="key"><span><i style="background:#2370cd"></i>Champions League (1–4)</span><span><i style="background:#f08c1c"></i>Europa League (5–6)</span><span><i style="background:#1c9e7a"></i>Conference League (7)</span><span><i style="background:#d5433f"></i>Relegation (18–20)</span></div><p class="sm muted">Level on points: goal difference, then goals scored, then head-to-head points, then head-to-head away goals. Sixth and seventh place assume the domestic cups are won by clubs already in Europe.${G.start === 'today' && !G.inherit ? ` You started on 0, so results ${esc(G.gone.name)} had before the swap count only for their opponents.` : ''}</p>${posChart(G)}</div>`;
 }
 on({
   ven: (v) => {
@@ -192,4 +193,5 @@ export function statsView() {
   }
   return `<div class="stack"><h1>Stats</h1>${tabs('st', Object.entries(L), k)}<div class="card">${b}</div>${k === 'map' ? '<p class="sm muted">Every shot from the matches you have managed. Tap one for details.</p>' : ''}${G.start === 'today' ? '<p class="sm muted">Goals, assists, minutes and cards include each player’s real season up to 21 December. Ratings count only matches played in the game.</p>' : ''}</div>`;
 }
-export const teamView = () => `<div class="stack"><h1>Your team</h1>${trainCard(A.G)}${editor(teamCtx(A.G))}</div>`;
+export const teamView = () =>
+  `<div class="stack"><h1>Your team</h1>${trainCard(A.G)}${editor(teamCtx(A.G))}${A.G.fx.filter((x) => x.rev).length > 2 ? `<details class="card"><summary class="b">Your record with each tactic</summary><div style="margin-top:10px">${record(A.G)}</div></details>` : ''}</div>`;

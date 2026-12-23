@@ -32,13 +32,18 @@ import { myFx, side, N, xiBad } from './matchday.js';
 import { sceneLive } from './clips.js';
 import { SHOUT, say } from './commentary.js';
 import { cmp, review } from './report.js';
+import { LIVE } from './aces.js';
+import { covers } from './autopilot.js';
+import { aceCard } from './chapterview.js';
+import { quickView, quickUpdate, quickTick, quickAfter, quickResume } from './quickview.js';
+import { missionDone } from './rescueview.js';
 
 // --- live ---------------------------------------------------------------
 const SPEED = { slow: 1500, normal: 750, fast: 240 };
 const RATE = { slow: 0.8, normal: 1, fast: 1.4 };
 const HT = 'Half-time. Look at the numbers and make your changes.';
 let timer = null;
-export function startLive(resume) {
+export function startLive(resume, quick = false) {
   const G = A.G;
   const f = G.fx[resume ? G.live.i : myFx(G).i];
   const M = buildMatch(G, f);
@@ -48,8 +53,9 @@ export function startLive(resume) {
     .filter((x) => x !== f && !x.sc)
     .map((x) => ({ f: x, M: buildMatch(G, x) }));
   const L = (A.live = { f, M, s, others, paused: true, speed: A.pref('speed') || 'normal', tab: 'feed', stage: 'pre' });
+  L.quick = resume ? !!G.live.quick : quick;
   if (!resume) {
-    G.live = { i: f.i, acts: [], min: 0, auto: true, askAt: 0, mg: 2 };
+    G.live = { i: f.i, acts: [], min: 0, auto: true, askAt: 0, mg: 2, quick };
     M.ask = s;
     A.save();
   } else {
@@ -71,6 +77,7 @@ export function startLive(resume) {
     M.ask = s;
     L.stage = M.min ? 'play' : 'pre';
     if (M.min === 46) L.stop = HT;
+    if (L.quick) quickResume(L);
     if (M.done) {
       finish();
       return;
@@ -89,10 +96,12 @@ function doAct(M, s, [, k, a, b]) {
   else if (k === 'shout') return M.shout(s, a);
   else if (k === 'pen') return M.penalty(a);
   else if (k === 'call') return M.choose(a);
+  else if (k === 'brief') return M.brief(a);
+  else if (k === 'ace') return M.ace(a);
   else if (k === 'role') M.setRole(s, a, b);
   else if (k === 'plan') M.setTactics(s, PLANS[a][2]);
 }
-function record(k, a, b) {
+export function record(k, a, b) {
   const L = A.live;
   const x = [L.M.min, k, a, b];
   const r = doAct(L.M, L.s, x);
@@ -106,11 +115,11 @@ export function stopTimer() {
   clearTimeout(timer);
   timer = null;
 }
-const later = (ms, f = tick) => {
+export const later = (ms, f = tick) => {
   stopTimer();
   timer = setTimeout(f, ms);
 };
-function step() {
+export function step() {
   const L = A.live;
   const ev = L.M.step();
   const sc = L.others.map((x) => x.M.score.join());
@@ -128,6 +137,7 @@ function step() {
 function tick() {
   const L = A.live;
   if (!L || L.paused || A.screen !== 'live') return;
+  if (L.quick) return quickTick();
   handle(step());
 }
 const goalsOnly = () => A.pref('clips') === 'goals';
@@ -174,6 +184,7 @@ function reveal(e) {
 function after(ev, hold = 0) {
   const L = A.live;
   if (!L) return;
+  if (L.quick) return quickAfter(ev);
   L.frozen = null;
   L.cel = false;
   L.shown = null;
@@ -218,13 +229,16 @@ function after(ev, hold = 0) {
   render();
   if (!L.paused) later(SPEED[L.speed] + hold);
 }
-function finish() {
+export function finish() {
   const L = A.live;
   const G = A.G;
   stopTimer();
   play('end');
   L.others.forEach((x) => x.M.run());
+  // in a rescue mission, only the decisions since you took over are yours
+  if (G.temp) L.M.calls = L.M.calls.filter((c) => c.m >= G.live.askAt);
   commit(G, L.f, L.M);
+  if (G.temp) missionDone(L.f);
   G.live = null;
   L.stage = 'end';
   L.paused = true;
@@ -298,7 +312,7 @@ document.addEventListener('keydown', (e) => {
   e.preventDefault();
   $('[data-act=play]')?.click();
 });
-const TALK = {
+export const TALK = {
   fire: ['Fire them up', 'Passion and energy'],
   calm: ['Keep calm', 'Trust the plan'],
   praise: ['Show belief', 'Tell them how good they are'],
@@ -324,15 +338,19 @@ on({
     render();
     scrollTo(0, 0);
   },
-  kick: () => {
+  kick: (v) => {
+    const quick = v === 'quick';
     const b = xiBad(A.G);
-    if (b.length) {
+    const ins = quick ? covers(A.G) : [];
+    if (b.length && !quick) {
+      A.screen = 'pre';
       A.tab.pre = 'team';
       render();
       toast(esc(b[0].t));
       return;
     }
-    startLive(false);
+    startLive(false, quick);
+    if (ins.length) toast(esc(ins.map(([out, p]) => `${p.n} comes in for ${out.n}`).join('. ') + '.'), 4500);
   },
   play: () => {
     const L = A.live;
@@ -447,6 +465,39 @@ on({
       show(sh, ev);
     } else after(ev);
   },
+  aces: () => {
+    const L = A.live;
+    if (L.M.pend || flush(true)) return;
+    stopTimer();
+    dialog(
+      'Play an ace',
+      `<p class="muted">One a match. Once it is played, it is gone.</p><div class="acel">${A.G.ch.aces.map((k) => aceCard(k, act('ace', k))).join('')}</div>`,
+      { onClose: render },
+    );
+  },
+  ace: (k) => {
+    const L = A.live;
+    const n = L.M.ev.length;
+    if (!A.G.ch.aces.includes(k) || !record('ace', k)) {
+      closeDialog();
+      toast('You cannot play that one right now.');
+      return;
+    }
+    A.G.ch.aces.splice(A.G.ch.aces.indexOf(k), 1);
+    closeDialog();
+    toast(`<span><b>${LIVE[k].name}.</b> ${LIVE[k].text}</span>`, 4000);
+    A.saveNow();
+    after(L.M.ev.slice(n));
+  },
+  toQuick: () => {
+    const L = A.live;
+    if (flush(true)) return;
+    stopTimer();
+    L.quick = A.G.live.quick = true;
+    L.stop = '';
+    L.paused = true;
+    render();
+  },
   lp: (id) => {
     const L = A.live;
     if (L.M.pend) return;
@@ -541,6 +592,14 @@ on({
   lauto: (v) => {
     record('auto', v === 'y');
     A.G.live.auto = v === 'y';
+    render();
+  },
+  toLive: () => {
+    const L = A.live;
+    stopTimer();
+    L.quick = A.G.live.quick = false;
+    L.stop = L.M.min === 46 ? HT : '';
+    L.paused = true;
     render();
   },
   nextRound: () => {
@@ -738,6 +797,23 @@ const panel = (L, k) => {
             ? `<div class="card">${players(L)}</div>`
             : `<div class="card"><h3>Other matches</h3>${league(L)}</div>`;
 };
+/** The aces you can still play in this match. */
+export const acesBtn = (L) => {
+  const n = A.G.ch?.aces.length || 0;
+  return n && !L.M.aced && L.M.mg
+    ? `<button class="btn sml ace" ${act('aces')}>${ic.star}Play an ace <span class="cnt">${n}</span></button>`
+    : '';
+};
+/** Who scored for each side. */
+export function scorers(M) {
+  const l = [0, 1].map((i) =>
+    M.ev
+      .filter((e) => e.t === 'goal' && e.s === i)
+      .map((e) => `${esc(N(e.p))} ${mn(e.m)}${e.k === 'og' ? ' (og)' : e.k === 'pen' ? ' (pen)' : ''}`)
+      .join(', '),
+  );
+  return l[0] || l[1] ? `<div class="pad sm two"><span>${l[0]}</span><span>${l[1]}</span></div>` : '';
+}
 function parts(L) {
   const M = L.M;
   const pre = L.stage === 'pre';
@@ -751,11 +827,6 @@ function parts(L) {
   ];
   const tab = L.tab;
   const me = M.s[L.s];
-  const gl = (i) =>
-    M.ev
-      .filter((e) => e.t === 'goal' && e.s === i)
-      .map((e) => `${esc(N(e.p))} ${mn(e.m)}${e.k === 'og' ? ' (og)' : e.k === 'pen' ? ' (pen)' : ''}`)
-      .join(', ');
   const cool = Math.max(0, (me.shoutOk || 0) - M.min);
   const canTalk = (pre && !me.talked) || (M.min === 46 && L.paused && me.talked !== 2);
   const said = me.talked && L.mood && (pre || M.min === 46);
@@ -784,7 +855,7 @@ function parts(L) {
   } else if (said) note += `<p class="note ok">${esc(L.mood)}</p>`;
   const rest = {
     mid: `${M.score.join('–')}`,
-    sc: `${gl(0) || gl(1) ? `<div class="pad sm two"><span>${gl(0)}</span><span>${gl(1)}</span></div>` : ''}`,
+    sc: scorers(M),
     tk: `<p class="ltk sm ell">${L.tick ? `Elsewhere: ${esc(L.tick)}` : 'No goals elsewhere yet'}</p>`,
     pan: panel(L, tab),
   };
@@ -793,7 +864,7 @@ function parts(L) {
   const itools =
     pre || M.pend
       ? ''
-      : `<button class="btn sml" ${act('clips')} aria-pressed="${goalsOnly()}">${goalsOnly() ? 'Clips: goals only' : 'Clips: all good chances'}</button>${L.clip ? `<button class="btn sml" ${act('rewatch')}>Watch ${esc(L.clipT)} again</button>` : ''}`;
+      : `<button class="btn sml" ${act('clips')} aria-pressed="${goalsOnly()}">${goalsOnly() ? 'Clips: goals only' : 'Clips: all good chances'}</button><button class="btn sml" ${act('toQuick')}>Switch to quick match</button>${L.clip ? `<button class="btn sml" ${act('rewatch')}>Watch ${esc(L.clipT)} again</button>` : ''}`;
   return {
     idle: story(L, pre),
     dec: mom ? decision(L) : '',
@@ -821,7 +892,7 @@ function parts(L) {
     sh:
       pre || M.pend
         ? ''
-        : `<span class="sm muted">${cool ? `${L.shoutSay || ''} Shout again in ${cool} min` : 'Shout from the touchline'}</span><div>${Object.entries(
+        : `${acesBtn(L)}<span class="sm muted">${cool ? `${L.shoutSay || ''} Shout again in ${cool} min` : 'Shout from the touchline'}</span><div>${Object.entries(
             SHOUT,
           )
             .map(
@@ -835,22 +906,12 @@ function parts(L) {
     ),
   };
 }
-/** Between clips: the latest moment, who made it, and who is on top minute by minute. */
-function story(L, pre) {
+/** Who has been on top, minute by minute, with the three numbers that matter most. */
+export function onTop(L) {
   const M = L.M;
-  const G = A.G;
   const [a, b] = M.s;
   const nm = [cname(L.f.h), cname(L.f.a)];
   const us = L.s;
-  if (pre) {
-    const op = M.s[1 - us].on
-      .filter((o) => o.slot !== 'GK')
-      .sort((x, y) => y.p.ovr - x.p.ovr)
-      .slice(0, 3);
-    return `<div class="sty pre"><p class="lead">Watch these three</p><div class="trio">${op.map((o) => `<div>${pface(o.p, 'face xl')}<b>${esc(o.p.n)}</b><small>${o.slot}, rated ${o.p.ovr}</small></div>`).join('')}</div></div>`;
-  }
-  const e = M.ev.filter((x) => !['tac', 'role', 'call'].includes(x.t)).at(-1);
-  const pl = e?.p && G.players[e.p];
   const W = 94;
   const mo = M.mo;
   const bars = mo
@@ -867,22 +928,39 @@ function story(L, pre) {
     )
     .join('');
   const p = Math.round(a.poss / Math.max(1, M.min));
-  return `<div class="sty"><div class="now">${pl ? pface(pl, 'face xl') : e?.s != null ? cb(e.s ? L.f.a : L.f.h, 'bdg l') : ''}<p>${e ? `<b class="num">${mn(e.m)}</b> ${say(e, M)}` : 'Kick-off.'}</p></div>
-  <div class="top2"><div class="lb"><span>${esc(nm[0])} on top</span><span class="num">${Math.min(90, M.min)} min</span></div><div class="mo"><svg viewBox="0 0 ${W} 40" preserveAspectRatio="none" role="img" aria-label="Who has been on top, minute by minute">${bars}<path d="M0 20H${W}" class="ax"/></svg>${goals}<i class="ht"></i></div><div class="lb"><span>${esc(nm[1])} on top</span></div></div>
+  return `<div class="top2"><div class="lb"><span>${esc(nm[0])} on top</span><span class="num">${Math.min(90, M.min)} min</span></div><div class="mo"><svg viewBox="0 0 ${W} 40" preserveAspectRatio="none" role="img" aria-label="Who has been on top, minute by minute">${bars}<path d="M0 20H${W}" class="ax"/></svg>${goals}<i class="ht"></i></div><div class="lb"><span>${esc(nm[1])} on top</span></div></div>
   <dl class="tri">${[
     ['Shots', a.shots, b.shots],
     ['On target', a.sot, b.sot],
     ['Possession', (M.min ? p : 50) + '%', (M.min ? 100 - p : 50) + '%'],
   ]
     .map(([l, x, y]) => `<div><dt>${l}</dt><dd class="num">${x}–${y}</dd></div>`)
-    .join('')}</dl></div>`;
+    .join('')}</dl>`;
+}
+/** Between clips: the latest moment, who made it, and who is on top minute by minute. */
+function story(L, pre) {
+  const M = L.M;
+  const G = A.G;
+  const us = L.s;
+  if (pre) {
+    const op = M.s[1 - us].on
+      .filter((o) => o.slot !== 'GK')
+      .sort((x, y) => y.p.ovr - x.p.ovr)
+      .slice(0, 3);
+    return `<div class="sty pre"><p class="lead">Watch these three</p><div class="trio">${op.map((o) => `<div>${pface(o.p, 'face xl')}<b>${esc(o.p.n)}</b><small>${o.slot}, rated ${o.p.ovr}</small></div>`).join('')}</div></div>`;
+  }
+  const e = M.ev.filter((x) => !['tac', 'role', 'call'].includes(x.t)).at(-1);
+  const pl = e?.p && G.players[e.p];
+  return `<div class="sty"><div class="now">${pl ? pface(pl, 'face xl') : e?.s != null ? cb(e.s ? L.f.a : L.f.h, 'bdg l') : ''}<p>${e ? `<b class="num">${mn(e.m)}</b> ${say(e, M)}` : 'Kick-off.'}</p></div>
+  ${onTop(L)}</div>`;
 }
 export function liveView() {
   const L = A.live;
   if (L.stage === 'end') return review(L.f, true);
+  if (L.quick) return quickView(L);
   return `<div class="nobar live grid"><div class="slab">${vsBar(L.f.h, L.f.a, '<span id="lv-mid"></span><small id="lv-clk"></small>')}<div class="clock"><i id="lv-pct"></i></div><div id="lv-sc"></div><div class="pz" id="lv-pz"><canvas id="lv-cv" role="img" aria-label="Close-up clip of the latest chance"></canvas><div class="idle"><div id="lv-idle"></div></div><div id="lv-ban" class="ban off" role="status"></div></div><div id="lv-tk"></div><div class="ctl" id="lv-ctl"></div><div class="shout" id="lv-sh"></div><div class="more" id="lv-more"></div></div><div><div id="lv-note" class="stack"></div><div class="tabs" id="lv-tabs"></div><div id="lv-pan"></div></div><div id="lv-dec"></div></div>`;
 }
-function slot(id, html) {
+export function slot(id, html) {
   const e = $('#' + id);
   if (!e || e._h === html) return;
   const a = document.activeElement;
@@ -898,6 +976,7 @@ function slot(id, html) {
 /** Update the live screen in place. Returns false when the page has to be built first. */
 export function liveUpdate() {
   const L = A.live;
+  if (L.quick) return quickUpdate(L);
   if (!$('#lv-cv') || L.stage === 'end' || $('#lv-cv')._f !== L.f) return false;
   const p = parts(L);
   const z = !!L.frozen;
@@ -934,6 +1013,7 @@ export function liveUpdate() {
 }
 export function liveMount() {
   const L = A.live;
+  if (L.quick && L.stage !== 'end') return void quickUpdate(L);
   const cv = $('#lv-cv');
   if (!cv) return;
   cv._f = L.f;

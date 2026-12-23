@@ -48,7 +48,7 @@ export const worthBox = (x, y, home, q, see) => {
 /** The scouts' plan for this opponent, setting by setting, and whether yours matches it. */
 export const adviceBox = (adv, t, tips) => {
   const hit = adv.filter((e) => t[e.k] === e.v).length;
-  return `<div class="card"><div class="hd"><h3>What your scouts suggest</h3>${adv.length ? `<span class="sm b num">${hit} of ${adv.length} in your plan</span>` : ''}</div>${
+  return `<div class="card"><div class="hd"><h3>What your scouts suggest</h3>${adv.length ? `${hit < adv.length ? `<button class="btn sml p" ${act('allAdv', adv.map((e) => e.k + e.v).join())}>Use all of it</button>` : '<span class="sm b good">All in your plan</span>'}` : ''}</div>${
     adv.length
       ? `<ul class="adv">${adv
           .map((e) => {
@@ -160,7 +160,7 @@ const RS = {
 export const verdict = (c) =>
   `<p class="note ${GR[c.g][1]}" role="status"><b>${GR[c.g][0]}:</b> ${esc(c.o)}. ${c.r ? RS[c.r] : ''} ${c.g < 2 ? `Better was: ${esc(c.b)}.` : ''}</p>`;
 export const callList = (l) =>
-  `<ul class="li">${l.map((c) => `<li class="row"><span class="mn2 num">${c.m > 90 ? '90+' : c.m}'</span><span class="grow"><b>${esc(c.t)}</b><br><span class="sm muted">${esc(c.o)}${c.g < 2 ? `. Better: ${esc(c.b)}` : ''}</span></span><span class="sm ${['bad', 'muted', 'good'][c.g]}">${['Wrong', 'Fair', 'Right'][c.g]}</span></li>`).join('')}</ul>`;
+  `<ul class="li">${l.map((c) => `<li class="row"><span class="mn2 num">${c.m > 90 ? '90+' : c.m}'</span><span class="grow"><b>${esc(c.t)}</b><br><span class="sm muted">${c.au ? 'Assistant: ' : ''}${esc(c.o)}${c.g < 2 ? `. Better: ${esc(c.b)}` : ''}</span></span><span class="sm ${['bad', 'muted', 'good'][c.g]}">${['Wrong', 'Fair', 'Right'][c.g]}</span></li>`).join('')}</ul>`;
 export const mgReview = (f) =>
   f.mg
     ? `<div class="grid g2"><div class="card"><div class="hd"><h3>Your influence</h3><b class="big num ${tone(f.mg.tot)}">${sgn(f.mg.tot)}</b></div>${inflBox(f.mg.inf)}</div><div class="card"><div class="hd"><h3>Your decisions</h3><span class="muted">+${f.mg.xp} experience</span></div>${f.mg.calls.length ? callList(f.mg.calls) : '<p class="muted">No big decisions today.</p>'}</div></div>`
@@ -251,6 +251,11 @@ on({
   },
   plan: (v) => {
     Object.assign(A.G.clubs[YOU].tac, PLANS[v][2]);
+    A.save();
+    render();
+  },
+  allAdv: (v) => {
+    for (const x of v.split(',')) A.G.clubs[YOU].tac[x.slice(0, -1)] = +x.slice(-1);
     A.save();
     render();
   },

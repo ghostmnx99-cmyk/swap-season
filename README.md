@@ -9,7 +9,7 @@ Take over a Premier League club, or build your own and send it in. Plan each mat
 
 1. Change files in `src/` (code, styles) or `src/data/league.json` (clubs, players, fixtures).
 2. Run `npm install` once, then `npm run build`. This rebuilds `docs/` and `dist/`.
-3. Run `npm test`, or `tests/all.sh` for every check.
+3. Run `npm run lint` and `npm test`, or `tests/all.sh` for every check.
 4. Commit and push to `main`. The website updates within a few minutes, and players see "A new version is ready".
 
 ## Keeping saves safe
@@ -18,7 +18,32 @@ Read the rules at the top of `src/js/store.js`. In short: never rename the stora
 
 ## Layout
 
-`src/js`: `rng` seeded random numbers · `team` formations and strength · `match` match engine · `control` what each plan, instruction and habit is worth · `moments` touchline decisions · `season` season, table, transfers · `review` scouting and match reviews · `whatif` + `worker` 1,000-season runs · `store` saves · `career` board, morale, training, inbox, achievements, new seasons · `viz` shot maps and charts · `highlight` close-up clips of chances and goals · `looks` how each player is drawn · `demo` home screen goals · `sound` optional sounds · `dugout` scouts' advice, decisions, influence and skills · `setup`, `editor`, `matchview`, `seasonview`, `careerview`, `app` screens. `tools/`: data builder and icons. `tests/`: unit, season tuning, `control.mjs` (how much management matters), `physics.mjs` (goals never touch the goalkeeper, saves always do), browser, offline/update and WebKit checks.
+**The game itself** (`src/js`, no screen code, runs in the tests too)
+
+| File                               | What it does                                                            |
+| ---------------------------------- | ----------------------------------------------------------------------- |
+| `season`, `newseason`              | the league, table, transfers, and moving on to the next year            |
+| `match`, `moments`, `aces`         | the match engine, touchline decisions, and one-off aces                 |
+| `team`, `control`                  | formations and strength; what each plan, instruction and habit is worth |
+| `career`, `events`, `achievements` | board, morale, training, inbox messages, achievements                   |
+| `chapters`                         | the season in eight short chapters, each with a target and a reward     |
+| `autopilot`                        | the assistant's orders, and when a simulation should stop               |
+| `rescue`                           | rescue missions and the mission of the day                              |
+| `review`, `whatif`, `worker`       | scouting, match reviews, 1,000-season runs                              |
+| `store`, `rng`                     | saves and seeded random numbers                                         |
+
+**The screens**
+
+| File                                                                                                  | What it shows                                                |
+| ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `app`, `home`, `setup`, `ui`                                                                          | start-up and navigation, start page, new game, shared pieces |
+| `hub`, `league`, `market`, `careerview`, `chapterview`, `whatview`, `endview`                         | season pages                                                 |
+| `prematch`, `matchview`, `quickview`, `matchday`, `commentary`, `clips`, `report`, `dugout`, `editor` | match pages                                                  |
+| `simview`, `rescueview`                                                                               | simulating ahead, rescue missions                            |
+| `highlight`, `looks`, `viz`, `badge`, `demo`, `sound`                                                 | goal clips, player drawings, charts, club shapes, sounds     |
+| `autosave`, `badges`, `updates`                                                                       | saving, your own badge pictures, "A new version is ready"    |
+
+`tools/`: data builder and icons. `tests/`: unit, season tuning, `control.mjs` (how much management matters), `physics.mjs` (goals never touch the goalkeeper, saves always do), browser, offline/update and WebKit checks.
 
 ## Data
 

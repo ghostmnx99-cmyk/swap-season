@@ -26,7 +26,7 @@ const { build } = require('esbuild');
     const C = window.D.clubs.find((c) => c.id === sel);
     const l = C
       ? window.D.players.filter((x) => x.c === sel).map((x) => [x.id, x.n])
-      : [...'bzsmcatdlp'].flatMap((h, i) =>
+      : [...'bzsmcatdlp'].flatMap((h) =>
           [
             ['1', 'y'],
             ['3', 'n'],

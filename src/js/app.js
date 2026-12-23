@@ -13,6 +13,8 @@ import { tableView, fixturesView, statsView, teamView } from './league.js';
 import { marketView } from './market.js';
 import { whatView } from './whatview.js';
 import { endView } from './endview.js';
+import { simView } from './simview.js';
+import { loadMissions } from './rescueview.js';
 import { E } from './editor.js';
 import { careerView } from './careerview.js';
 import { demo } from './demo.js';
@@ -61,6 +63,17 @@ const V = {
   career: careerView,
   what: whatView,
 };
+/** Screens outside the season's own tabs. */
+const SCREENS = {
+  home: homeView,
+  setup: setupView,
+  pre: preMatch,
+  live: liveView,
+  sim: simView,
+  saves: savesView,
+  data: dataView,
+  badges: badgesView,
+};
 const cur = () => (A.screen === 'hub' ? A.tab.main || 'hub' : '');
 function head() {
   const G = A.G && !['home', 'saves', 'data', 'badges'].includes(A.screen);
@@ -84,22 +97,7 @@ function render() {
   const key = f?.dataset?.act ? [f.dataset.act, f.dataset.v, f.dataset.k] : f?.dataset?.ch ? ['', f.dataset.ch] : null;
   const sx = [...document.querySelectorAll('.tabs,.feed')].map((e) => [e.scrollLeft, e.scrollTop]);
   const S = A.screen;
-  const body =
-    S === 'home'
-      ? homeView()
-      : S === 'setup'
-        ? setupView()
-        : S === 'pre'
-          ? preMatch()
-          : S === 'live'
-            ? liveView()
-            : S === 'saves'
-              ? savesView()
-              : S === 'data'
-                ? dataView()
-                : S === 'badges'
-                  ? badgesView()
-                  : V[cur()]();
+  const body = (SCREENS[S] || V[cur()])();
   paint(inGame() ? A.G.clubs[YOU] : null);
   $('#app').innerHTML = `${head()}<main id="main">${body}</main>${S === 'hub' && A.G ? bar() : ''}`;
   if (S === 'live') liveMount();
@@ -142,10 +140,12 @@ const goto = async (s) => {
   render();
   scrollTo(0, 0);
 };
+A.home = goHome;
 on({
   tab: (k) => {
     closeDialog();
     stopTimer();
+    A.sim = null;
     E.sel = null;
     A.screen = 'hub';
     A.tab.main = k;
@@ -190,24 +190,19 @@ on({
     scrollTo(0, 0);
   },
 });
-window.__swap = { A, store };
 // used by the automated tests
+window.__swap = { A, store };
 (async () => {
   try {
     navigator.storage?.persist?.();
   } catch {
     /* optional */
   }
+  const extras = Promise.allSettled([loadBadges(), loadMissions()]); // the game opens without them if need be
   try {
-    await loadBadges();
-  } catch {
-    /* optional */
-  }
-  try {
-    shelf.games = await store.listGames();
-    const dr = await store.get('draft');
+    const [games, dr, last] = await Promise.all([store.listGames(), store.get('draft'), store.get('last')]);
+    shelf.games = games;
     shelf.draft = !!dr;
-    const last = await store.get('last');
     if (last && shelf.games.some((g) => g.id === last)) {
       A.G = await store.loadGame(last);
       A.screen = 'hub';
@@ -219,5 +214,6 @@ window.__swap = { A, store };
     A.G = null;
     A.screen = 'home';
   }
+  await extras;
   render();
 })();

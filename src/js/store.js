@@ -5,8 +5,9 @@
 //  3. Saves carry their own copy of players and clubs, so new league data never alters a running season.
 import { hash } from './rng.js';
 import { hydrate, audit, YOU } from './season.js';
+import { openChapter } from './chapters.js';
 import { startCareer, potential } from './career.js';
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 const DB = 'swap-season';
 const STORE = 'games';
 const LS = 'swap-season:';
@@ -26,6 +27,12 @@ export const MIGRATIONS = {
   },
   // version 3 added the manager's control layer: plan familiarity, preparation, instructions and skills (hydrate fills them in)
   2: (g) => hydrate(g),
+  // version 4 added season chapters and aces. The first chapter starts at the matchday the save has reached.
+  3: (g) => {
+    hydrate(g);
+    openChapter(g);
+    return g;
+  },
 };
 export class SaveError extends Error {}
 export function upgrade(raw, migrations = MIGRATIONS, target = SAVE_VERSION) {

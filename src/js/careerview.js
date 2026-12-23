@@ -1,6 +1,7 @@
 // Career screens: job security, inbox, training, round-ups, achievements and moving on.
 import { A, on, act, esc, render, cb, cname, nm2, money, pbtn, toast, dialog, ask, ic, sel } from './ui.js';
 import { YOU, squadOf, table, ord, roundFx } from './season.js';
+import { mgrCard } from './dugout.js';
 import { ACH, roundUp } from './achievements.js';
 import { TRAIN, GOALS, seasonName } from './career.js';
 import { answer } from './events.js';
@@ -24,7 +25,7 @@ export function jobCard(G) {
   const ok = T.pos <= c.goal;
   return `<div class="card job"><div class="hd"><h3>Your job</h3><button class="lnk" ${act('tab', 'career')}>Career</button></div>${bar('Board', c.board)}${bar('Fans', c.fans)}${bar('Players', mood(G), moral(mood(G)))}<p style="margin-top:12px"><span class="sm muted">Target</span><br><b>${esc(GOALS[c.goal])}</b></p>${T.p ? `<p class="sm ${ok ? 'good' : 'bad'}">${ok ? 'On course' : `${T.pos - c.goal} place${T.pos - c.goal > 1 ? 's' : ''} short`} at the moment.</p>` : ''}</div>`;
 }
-const mailItem = (G, m) => {
+export const mailItem = (G, m) => {
   const p = m.p && G.players[m.p];
   return `<li class="mail"><div class="row"><span class="sm muted grow">${esc(m.from)}${m.r ? ` · MD ${Math.min(38, m.r)}` : ''}</span>${p ? pbtn(p, 'Player details') : ''}</div><b>${esc(m.subj)}</b><p>${esc(m.text)}</p>${m.opts ? (m.res === undefined ? `<div class="opt">${m.opts.map((o, i) => `<button class="btn sml" ${act('ans', i)} data-k="${m.id}">${esc(o)}</button>`).join('')}</div>` : `<p class="note" style="margin-top:8px">${m.pick ? `<b>${esc(m.pick)}.</b> ` : ''}${esc(m.res)}</p>`) : ''}</li>`;
 };
@@ -36,7 +37,7 @@ export function inboxCard(G) {
     .slice(0, open.length ? 1 : 2);
   const show = [...open, ...rec];
   return show.length
-    ? `<div class="card"><div class="hd"><h3>Inbox${open.length ? ` <span class="cnt">${open.length}</span>` : ''}</h3><button class="lnk" ${act('inbox')}>All messages</button></div><ul class="li">${show.map((m) => mailItem(G, m)).join('')}</ul></div>`
+    ? `<div class="card"><div class="hd"><h3>Inbox${open.length ? ` <span class="cnt">${open.length}</span>` : ''}</h3><span class="row">${open.length ? `<button class="lnk" ${act('ansAll')}>Leave it to my assistant</button>` : ''}<button class="lnk" ${act('inbox')}>All messages</button></span></div><ul class="li">${show.map((m) => mailItem(G, m)).join('')}</ul></div>`
     : '';
 }
 export const trainCard = (G) =>
@@ -55,6 +56,13 @@ on({
     render();
     if (inD) openInbox();
     if (r) toast(esc(r), 4200);
+  },
+  ansAll: () => {
+    const G = A.G;
+    for (const m of G.car.inbox) if (m.opts && m.res === undefined) answer(G, m.id, m.opts.length - 1);
+    A.save();
+    render();
+    toast('Your assistant has answered your messages. He plays it safe.');
   },
   inbox: () => openInbox(),
   train: (v) => {
@@ -127,7 +135,7 @@ export function careerView() {
   const got = Object.keys(ACH).filter((k) => c.ach[k]);
   const left = Object.keys(ACH).filter((k) => !c.ach[k]);
   const titles = c.hist.filter((h) => h.pos === 1).length;
-  return `<div class="stack"><h1>Career</h1><div class="grid g2"><div class="stack">${jobCard(G).replace(/<button class="lnk".*?<\/button>/, '')}<div class="card"><h3>Seasons</h3><table><thead><tr><th class="t">Season</th><th class="t">Club</th><th>Place</th><th>Pts</th><th class="t">Target</th></tr></thead><tbody><tr class="you"><td class="t">${seasonName(G)}</td><td class="t"><span class="clb">${cb(YOU, 'bdg s')}<span class="ell">${esc(cname(YOU))}</span></span></td><td>${me.p ? ord(me.pos) : '–'}</td><td>${me.pts}</td><td class="t muted">${G.over ? '' : 'Now'}</td></tr>${c.hist
+  return `<div class="stack"><h1>Career</h1><div class="grid g2"><div class="stack">${jobCard(G).replace(/<button class="lnk".*?<\/button>/, '')}${mgrCard(G)}<div class="card"><h3>Seasons</h3><table><thead><tr><th class="t">Season</th><th class="t">Club</th><th>Place</th><th>Pts</th><th class="t">Target</th></tr></thead><tbody><tr class="you"><td class="t">${seasonName(G)}</td><td class="t"><span class="clb">${cb(YOU, 'bdg s')}<span class="ell">${esc(cname(YOU))}</span></span></td><td>${me.p ? ord(me.pos) : '–'}</td><td>${me.pts}</td><td class="t muted">${G.over ? '' : 'Now'}</td></tr>${c.hist
     .slice()
     .reverse()
     .map(

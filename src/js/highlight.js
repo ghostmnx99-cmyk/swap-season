@@ -689,10 +689,15 @@ export class Stage {
       this.onIdle?.();
     }
   }
+  /** No point drawing a pitch that has been scrolled out of sight. */
+  onScreen() {
+    const r = this.cv.getBoundingClientRect();
+    return r.bottom > 0 && r.top < innerHeight;
+  }
   loop() {
     const c = this.c;
     if (!c || !this.cv.isConnected || c.hold) return;
-    if (c.f === undefined || performance.now() - c.f > 5) {
+    if (c.f === undefined || performance.now() - c.f > 10) {
       c.f = performance.now();
       const e = c.f - c.w0;
       if (c.fixed) {
@@ -701,7 +706,7 @@ export class Stage {
         c.t = e * c.rate;
         if (c.t > c.T) return this.stop();
       }
-      this.draw(c);
+      if (this.onScreen()) this.draw(c);
     }
     requestAnimationFrame(this.loop);
   }

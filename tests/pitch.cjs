@@ -26,7 +26,7 @@ const url = process.argv[2];
       while (Date.now() - t0 < 52000) {
         if (await p.locator('[data-act=fixteam]').count()) await p.locator('[data-act=fixteam]').click();
         await p.locator('[data-act=prep]').click();
-        await p.locator('[data-act=kick]').click();
+        await p.locator('[data-act=kick]:not([data-v])').click();
         await p.locator(`[data-act=speed][data-v=${speed}]`).click();
         await p.evaluate(() => {
           window.__log = [];

@@ -4,6 +4,7 @@ import { YOU } from './season.js';
 import { shotsBox, flow } from './viz.js';
 import { mgReview } from './dugout.js';
 import { N } from './matchday.js';
+import { missionResult } from './rescueview.js';
 
 export const cmp = (l, a, b, s, f = (x) => x) =>
   `<div class="cmp"><b class="num">${f(a)}</b><span>${l}</span><b class="num">${f(b)}</b><span class="br"><i class="${s === 0 ? 'me' : ''}" style="flex:${a || 0.02}"></i><i class="${s === 1 ? 'me' : ''}" style="flex:${b || 0.02}"></i></span></div>`;
@@ -74,7 +75,7 @@ export function review(f, end) {
   const v = f.rev;
   const i = f.h === YOU ? 0 : 1;
   const w = `${v.res === 'W' ? 'Won' : v.res === 'D' ? 'Drew' : 'Lost'} ${f.sc[i]}–${f.sc[1 - i]}`;
-  return `<div class="stack nobar"><h1>${w}</h1>${revBox(v)}${mgReview(f)}${report(f)}${end ? `<div class="bar"><span></span><button class="btn p" ${act('nextRound')}>Continue</button></div>` : ''}</div>`;
+  return `<div class="stack nobar"><h1>${w}</h1>${end && A.G.temp ? missionResult(f) : ''}${revBox(v)}${mgReview(f)}${report(f)}${end && !A.G.temp ? `<div class="bar"><span></span><button class="btn p" ${act('nextRound')}>Continue</button></div>` : ''}</div>`;
 }
 on({
   report: (i) => {

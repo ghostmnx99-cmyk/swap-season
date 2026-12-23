@@ -67,10 +67,12 @@ const V = {
       await G("A=>A.G.order.length===20&&A.G.plist.every(p=>p.c!=='OUT')&&A.G.clubs.YOU.name==='Liverpool'"),
       'took over Liverpool with nobody removed',
     );
+    await nav('team');
     await p.selectOption('[data-ch=train]', 'att');
     ok((await G('A=>A.G.car.train')) === 'att', 'training');
+    await nav('hub');
     await c('[data-act=prep]');
-    await c('[data-act=kick]');
+    await c('[data-act=kick]:not([data-v])');
     await has('Team talk before kick-off');
     await shot('talk');
     await c('[data-act=talk][data-v=fire]');
@@ -160,7 +162,6 @@ const V = {
       await p.evaluate((u) => {
         const L = window.__swap.A.live;
         L.paused = true;
-        const o = L.M.score.slice();
         L.M.shot(u ? L.s : 1 - L.s, true);
       }, us);
       await p.locator('[data-act=ltab][data-v=stats]').click();
@@ -199,7 +200,6 @@ const V = {
       await p.evaluate(() => {
         const A = window.__swap.A;
         const M = A.live.M;
-        const st = M.step;
         A.live.paused = true;
         M.step = function () {
           delete M.step;
@@ -247,6 +247,11 @@ const V = {
       await free();
       await p.waitForTimeout(200);
     }
+    // stand still while looking round, so no new decision covers the tabs
+    while (await G('A=>{A.live.paused=true;return !!A.live.M.pend}')) {
+      guard = 0;
+      await free();
+    }
     for (const k of ['shots', 'stats', 'players', 'league', 'plan']) {
       await c(`[data-act=ltab][data-v=${k}]`);
       await shot('tab-' + k);
@@ -293,8 +298,10 @@ const V = {
     }
     // inbox
     for (let i = 0; i < 12 && !(await p.locator('[data-act=ans]').count()); i++) {
-      await p.locator('details:has([data-act=sim]) summary').click();
+      await c('[data-act=simOpen]');
       await c('[data-act=sim][data-v=day]');
+      await p.waitForFunction(() => !window.__swap.A.sim.running);
+      await c('.simv [data-act=tab]');
       await p.waitForTimeout(150);
       if (await p.locator('dialog').count()) await p.keyboard.press('Escape');
     }
@@ -333,9 +340,11 @@ const V = {
     for (const job of [0, 1]) {
       for (let i = 0; i < 4 && !(await G('A=>A.G.over')); i++) {
         await nav('hub');
-        await p.locator('details:has([data-act=sim]) summary').click();
+        await c('[data-act=simOpen]');
+        if (await p.locator('[data-ch=simStop]').isChecked()) await c('[data-ch=simStop]');
         await c('[data-act=sim][data-v=end]');
-        await p.waitForFunction(() => !document.querySelector('#simt'), null, { timeout: 60000 });
+        await p.waitForFunction(() => !window.__swap.A.sim.running, null, { timeout: 60000 });
+        await c('.simv [data-act=tab]');
         await p.waitForTimeout(250);
         if (await p.locator('dialog').count()) await p.keyboard.press('Escape');
       }

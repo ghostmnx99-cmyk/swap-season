@@ -71,8 +71,10 @@ export function say(e, M) {
       return `${tn} change their approach.`;
     case 'mom':
       return `${esc(e.ti)}. ${esc(e.w)}`;
+    case 'ace':
+      return `You play your ace: ${esc(e.o)}.`;
     case 'call':
-      return `Your call: ${esc(e.o)}.`;
+      return `${e.au ? 'Your assistant’s call' : 'Your call'}: ${esc(e.o)}.`;
     case 'role':
       return e.k ? `${p} has a new job: ${ROLES[e.k][0].toLowerCase()}.` : `${p} goes back to his normal game.`;
     case 'aitac':

@@ -66,28 +66,30 @@ export function sceneFx(f, l) {
   };
 }
 // --- watch any recorded shot again ---------------------------------------
+/** Show one shot in its own window. */
+export function playClip(l, sc) {
+  const d = document.createElement('dialog');
+  d.setAttribute('aria-label', `Clip: ${mn(l.m)} ${N(l.p)}`);
+  d.innerHTML = `<div class="dh"><h2>${mn(l.m)} ${esc(N(l.p))}</h2><button class="icb" ${act('clipX')} aria-label="Close clip">${ic.x}</button></div><div class="db"><div class="pz on solo"><canvas class="clipcv" role="img" aria-label="Clip of the shot"></canvas></div><div class="row wrap" style="margin-top:12px"><button class="btn p" ${act('clipGo')}>Play again</button><button class="btn" ${act('clipSlow')}>Slow motion</button></div><p class="sm muted" style="margin-top:10px">The shot, the assist and the finish are from the match. The build-up is illustrated.</p></div>`;
+  document.body.append(d);
+  d.addEventListener('close', () => d.remove());
+  d.addEventListener('click', (e) => {
+    if (e.target === d) d.close();
+  });
+  d.showModal();
+  const st = (window.__clip = new Stage(d.querySelector('canvas')));
+  const go = (r) => {
+    st.c = null;
+    requestAnimationFrame(() => st.play(sc, r));
+  };
+  on({ clipGo: () => go(1), clipSlow: () => go(0.45), clipX: () => d.close() });
+  go(0.9);
+}
 on({
   clip: (v) => {
     const [i, k] = v.split('|').map(Number);
     const f = A.G.fx[i];
     const l = A.shotAt(f, k);
-    if (!l) return;
-    const d = document.createElement('dialog');
-    d.setAttribute('aria-label', `Clip: ${mn(l.m)} ${N(l.p)}`);
-    d.innerHTML = `<div class="dh"><h2>${mn(l.m)} ${esc(N(l.p))}</h2><button class="icb" ${act('clipX')} aria-label="Close clip">${ic.x}</button></div><div class="db"><div class="pz on solo"><canvas class="clipcv" role="img" aria-label="Clip of the shot"></canvas></div><div class="row wrap" style="margin-top:12px"><button class="btn p" ${act('clipGo')}>Play again</button><button class="btn" ${act('clipSlow')}>Slow motion</button></div><p class="sm muted" style="margin-top:10px">The shot, the assist and the finish are from the match. The build-up is illustrated.</p></div>`;
-    document.body.append(d);
-    d.addEventListener('close', () => d.remove());
-    d.addEventListener('click', (e) => {
-      if (e.target === d) d.close();
-    });
-    d.showModal();
-    const sc = sceneFx(f, l);
-    const st = (window.__clip = new Stage(d.querySelector('canvas')));
-    const go = (r) => {
-      st.c = null;
-      requestAnimationFrame(() => st.play(sc, r));
-    };
-    on({ clipGo: () => go(1), clipSlow: () => go(0.45), clipX: () => d.close() });
-    go(0.9);
+    if (l) playClip(l, sceneFx(f, l));
   },
 });

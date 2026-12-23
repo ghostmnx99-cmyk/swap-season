@@ -28,6 +28,10 @@ import { answer } from '../src/js/events.js';
 import { roundUp } from '../src/js/achievements.js';
 import { protectedReason, counts, MIN, POS } from '../src/js/team.js';
 import '../src/js/match.js';
+import { LIVE } from '../src/js/aces.js';
+import { goalText, progress, takeReward, PAY } from '../src/js/chapters.js';
+import { autoRound, digest, ORDERS } from '../src/js/autopilot.js';
+import { MISSIONS, daily, stage, starsFor } from '../src/js/rescue.js';
 let n = 0;
 const t = (name, f) => {
   f();
@@ -272,6 +276,94 @@ t('managed match: talks, shouts and aimed penalties replay identically', () => {
     assert.equal(run(), run());
   }
   assert(pens > 40 && pg / pens > 0.62 && pg / pens < 0.9, `${pg}/${pens}`);
+});
+t('chapters: every season is covered once, targets are fair and rewards are paid', () => {
+  for (const start of ['md1', 'today']) {
+    let G = newGame({ data: D, take: true, removed: 'EVE', seed: 11, start, mode: 'budget' });
+    while (!G.over) {
+      const c = G.ch.now;
+      assert(c && c.from <= G.round && c.to >= G.round, 'a chapter covers matchday ' + G.round);
+      assert(c.opts.length === 3 && c.opts.every((g) => goalText(G, c, g)), 'three targets');
+      assert(G.fx[c.big].r >= c.from && G.fx[c.big].r <= c.to, 'big match inside the chapter');
+      assert(c.opts[2].k !== 'pts' || c.opts[2].n > c.opts[0].n, 'the hard target is harder');
+      c.pick ??= c.i % 3;
+      const last = c.to === G.round;
+      const g = c.opts[c.pick];
+      autoRound(G);
+      assert.equal(!!G.ch.offer, last);
+      if (!last) continue;
+      const p = progress(G, c, g);
+      assert.equal(G.ch.offer.ok, p.done);
+      assert(p.done !== p.lost, 'a finished chapter is won or lost');
+      let n = 0;
+      while (G.ch.offer?.pick && takeReward(G, G.ch.offer.list[0])) n++;
+      assert.equal(n, p.done ? PAY[c.pick].pick : 0);
+      G.ch.offer = null;
+      G = importText(exportText(G));
+    }
+    assert.equal(G.ch.hist.at(-1).to, 38);
+    assert.equal(G.ch.now, null);
+    const N = nextSeason(G);
+    assert(N.ch.now.from === 1 && N.ch.aces.length === G.ch.aces.length);
+  }
+});
+t('aces: each works once, changes the match and replays identically', () => {
+  const G = takeOver('LEE');
+  const f = G.fx.find((x) => x.h === YOU);
+  for (const k of Object.keys(LIVE)) {
+    const run = (ace) => {
+      const M = buildMatch(G, f);
+      M.ask = 0;
+      while (!M.done) {
+        if (M.pend) M.choose(0);
+        else M.step();
+        if (M.min === 60 && ace && !M.aced && !M.pend) {
+          assert(M.ace(k), k);
+          assert(!M.ace(k), 'only one ace a match');
+        }
+      }
+      return clone([M.record(), M.sh, M.calls, M.infl]);
+    };
+    assert.equal(run(true), run(true));
+    assert.notEqual(run(true), run(false), k + ' does something');
+  }
+});
+t('orders: the assistant follows them and leaves your own team sheet alone', () => {
+  for (const o of Object.keys(ORDERS)) {
+    const G = takeOver('BHA');
+    const own = clone([G.clubs[YOU].xi, G.clubs[YOU].bench, G.clubs[YOU].tac]);
+    for (let i = 0; i < 6; i++) {
+      const f = autoRound(G, o);
+      assert(f.sc && f.lu, o);
+    }
+    assert.equal(clone([G.clubs[YOU].xi, G.clubs[YOU].bench, G.clubs[YOU].tac]), own);
+    const d = digest(G, 1, 6, 10);
+    assert.equal(d.w + d.d + d.l, 6);
+    assert.equal(d.pts, table(G).find((x) => x.id === YOU).pts);
+  }
+});
+t('rescue missions: every one starts exactly as described, and so does a month of daily ones', () => {
+  const days = Array.from({ length: 31 }, (_, i) => daily(D, `2027-03-${String(i + 1).padStart(2, '0')}`));
+  for (const m of [...MISSIONS, ...days]) {
+    const x = stage(D, m);
+    assert(x, m.id + ' can be set up');
+    const s = x.f.h === YOU ? 0 : 1;
+    const M = buildMatch(x.G, x.f);
+    while (M.min < m.at) M.step();
+    assert.deepEqual([M.score[s], M.score[1 - s]], m.sc, m.id);
+    assert.equal(M.s[s].sent || 0, m.red || 0);
+    assert(!M.done && !M.pend);
+  }
+  const m = MISSIONS[0];
+  assert.deepEqual(
+    [
+      [1, 2],
+      [1, 1],
+      [2, 1],
+      [3, 1],
+    ].map((sc) => starsFor(m, { h: YOU, sc })),
+    [0, 1, 2, 3],
+  );
 });
 t('career: six seasons with job changes stay valid', () => {
   let G = takeOver('BOU');

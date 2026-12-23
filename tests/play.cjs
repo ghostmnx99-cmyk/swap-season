@@ -155,13 +155,15 @@ const V = {
         seen.add((await p.locator('.adv li b').allTextContents()).join());
       }
       ok(seen.size === 1, 'scouts keep the same advice whatever the plan');
-      while (await p.locator('.adv .btn').count()) await c('.adv .btn');
+      await c('.adv .btn');
+      if (await p.locator('[data-act=allAdv]').count()) await c('[data-act=allAdv]');
+      ok(!(await p.locator('.adv .btn').count()), 'all advice taken in one go');
       ok(await p.locator('.adv li.on').count(), 'advice can be followed');
     }
     await c('.tac [data-act=press][data-v="2"]');
     await c('[data-act=preTab][data-v=team]');
     await shot('preteam');
-    await c('[data-act=kick]');
+    await c('[data-act=kick]:not([data-v])');
     await c('[data-act=speed][data-v=fast]');
     await c('[data-act=play]');
     await p.waitForTimeout(2600);
@@ -218,10 +220,11 @@ const V = {
         await p.locator(`dialog [data-act=tab][data-v=${k}]`).click();
       }
     };
-    await p.locator('details:has([data-act=sim]) summary').click();
+    await c('[data-act=simOpen]');
+    await c('[data-ch=simStop]');
     await c('[data-act=sim][data-v=month]');
-    await p.waitForTimeout(2500);
-    if (await p.locator('dialog').count()) await p.keyboard.press('Escape');
+    await p.waitForFunction(() => !window.__swap.A.sim.running);
+    await c('[data-act=tab][data-v=hub]');
     for (const k of ['table', 'fixtures', 'stats', 'team', 'market']) {
       await nav(k);
       await shot(k);
@@ -275,10 +278,14 @@ const V = {
         });
         await nav('hub');
       }
-      await p.locator('details:has([data-act=sim]) summary').click();
-      await c('[data-act=sim][data-v=end]');
-      await p.waitForFunction(() => !document.querySelector('#simt'), null, { timeout: 60000 });
-      await p.waitForTimeout(300);
+      if (await p.locator('[data-act=tab][data-v=hub]:visible').count()) await nav('hub');
+      await c('[data-act=simOpen]');
+      const till = (await G('A=>A.G.jan.state')) === 'before' ? 'month' : 'end';
+      do {
+        await c(`[data-act=sim][data-v=${till}]`);
+        await p.waitForFunction(() => !window.__swap.A.sim.running, null, { timeout: 60000 });
+      } while (till === 'month' && (await G('A=>A.G.jan.state')) === 'before');
+      await c('.simv [data-act=tab]');
       if (await p.locator('dialog').count()) await p.keyboard.press('Escape');
     }
     await has('champions 2026/27');

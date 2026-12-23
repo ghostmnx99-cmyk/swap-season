@@ -57,6 +57,10 @@ export const ic = {
   ok: I('<path d="m4 13 5 5L20 7" stroke-width="3"/>'),
   no: I('<path d="M6 6l12 12M18 6 6 18" stroke-width="3"/>'),
   arr: I('<path d="M4 12h15M13 6l6 6-6 6" stroke-width="2.500"/>'),
+  star: I(
+    '<path d="M12 3l2.6 5.700 6.200.700-4.600 4.200 1.300 6.100L12 16.600 6.500 19.700l1.300-6.100L3.200 9.400l6.200-.700z"/>',
+    1,
+  ),
   grip: I('<path d="M4 8h16M4 12h16M4 16h16"/>'),
   cup: I('<path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4c0 3 1 4 3 4M17 6h3c0 3-1 4-3 4M12 14v4M8 20h8"/>'),
   career: I('<path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4c0 3 1 4 3 4M17 6h3c0 3-1 4-3 4M12 14v4M8 20h8"/>'),

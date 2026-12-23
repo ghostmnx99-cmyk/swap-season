@@ -3,6 +3,7 @@ import { hash, rng } from './rng.js';
 import { Match } from './match.js';
 import { review } from './review.js';
 import { newMg, fullStyle, learn, planKey, studied, usual, changes, view } from './control.js';
+import { openChapter, chapterRound } from './chapters.js';
 import { startCareer, afterRound, captainLift, potential } from './career.js';
 import {
   autoPick,
@@ -67,7 +68,7 @@ export function newGame(opt) {
   const today = opt.start === 'today';
   const from = today ? D.lastRound + 1 : 1;
   const G = {
-    v: 3,
+    v: 4,
     id: 's' + Date.now().toString(36) + ((Math.random() * 1e4) | 0).toString(36),
     app: 'swap-season',
     created: new Date().toISOString(),
@@ -231,6 +232,7 @@ export function newGame(opt) {
   });
   startCareer(G);
   hydrate(G);
+  openChapter(G);
   snap(G);
   return G;
 }
@@ -571,6 +573,7 @@ export function playRound(G) {
   youNews(G, r);
   G.round++;
   afterRound(G, r);
+  chapterRound(G, r);
   if (G.round > 38) {
     G.over = true;
     G.jan.state = 'closed';

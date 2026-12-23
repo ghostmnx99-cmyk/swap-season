@@ -10,7 +10,7 @@ let failed = false;
 A.saveNow = () => {
   clearTimeout(st);
   const G = A.G;
-  if (!G) return busy;
+  if (!G || G.temp) return busy; // a rescue mission is never saved
   let pos = null;
   try {
     pos = table(G).find((t) => t.id === YOU).pos;

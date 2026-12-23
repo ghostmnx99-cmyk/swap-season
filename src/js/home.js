@@ -4,6 +4,7 @@ import * as store from './store.js';
 import { A, D, on, act, esc, render, toast, ask, date } from './ui.js';
 import { badge, clubBadge } from './badge.js';
 import { YOU, table, ord, curRound } from './season.js';
+import { rescueCard } from './rescueview.js';
 import { savesDone } from './autosave.js';
 
 /** What the home and saves pages show. */
@@ -131,6 +132,7 @@ export function homeView() {
           .join('')}</ul></div>`
       : ''
   }
+  ${rescueCard()}
   <div class="grid g2" style="margin-top:22px"><div class="card stack"><h3>Move my save</h3><p class="muted">Your seasons are kept on this device. Export one here and import it on another.</p><div class="row wrap">${shelf.games.length ? `<button class="btn" ${act('saves')}>Export a save</button>` : ''}${impBtn()}</div></div><div class="card stack"><h3>About the data</h3><p class="muted">Squads, fixtures and results as of ${date(D.asOf, { day: 'numeric', month: 'long', year: 'numeric' })}. Ratings and values are our own estimates.</p><button class="btn" ${act('data')}>Sources</button><button class="btn" ${act('badges')}>Add club badges</button></div></div>
   <p class="sm muted" style="margin-top:18px">Unofficial fan-made game. Not connected with the Premier League or any club. Version ${APP_VERSION}.</p></div>`;
 }

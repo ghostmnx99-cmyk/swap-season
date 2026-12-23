@@ -29,7 +29,7 @@ const path = require('path');
   await p.locator('[data-act=nextRound]').click();
   await p.getByText('round-up').first().waitFor();
   const r = await p.evaluate(() => window.__swap.A.G.round);
-  const ok = a[0] === 3 && m[0] === 52 && m[1] === 1 && !m[2] && !m[3] && r === a[1] + 1 && !err.length;
+  const ok = a[0] === 4 && m[0] === 52 && m[1] === 1 && !m[2] && !m[3] && r === a[1] + 1 && !err.length;
   console.log(ok ? 'ok  version 1 save opens mid-match and carries on' : 'BAD ' + JSON.stringify([a, m, r, err]));
   await b.close();
   process.exit(ok ? 0 : 1);
